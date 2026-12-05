@@ -7,7 +7,7 @@
 export interface ArtifactInfo {
   /** claude.ai の Artifact URL（同じ url は 1 件にまとめる） */
   url: string;
-  /** 最新の publish 時点のタイトル */
+  /** タイトルが分かっている publish のうち最新のもの。どの publish でも分からなければ url */
   title: string;
   /** 最新の publish 時刻（epoch ミリ秒） */
   updatedAt: number;
