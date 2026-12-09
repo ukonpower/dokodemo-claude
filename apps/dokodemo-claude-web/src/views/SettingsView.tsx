@@ -517,7 +517,7 @@ export function SettingsView() {
                 <div className={s.groupHeader}>
                   <span className={s.groupTitle}>Claude Code プラグイン</span>
                   <p className={s.groupDesc}>
-                    dokodemo-claude 専用のスラッシュコマンド（preview / workflow / git など）を Claude Code に追加します。Claude Code を再起動すると変更が反映されます
+                    dokodemo-claude 専用のスラッシュコマンド（preview / worktree / git など）を Claude Code に追加します。Claude Code を再起動すると変更が反映されます
                   </p>
                 </div>
                 <div className={s.row}>

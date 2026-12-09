@@ -20,7 +20,6 @@ import { useQueueContext } from '@/features/ai/providers/QueueProvider';
 import { useFileManagerContext } from '@/features/files/providers/FilesProvider';
 import { useEditorLauncherContext } from '@/features/repo/providers/EditorLauncherProvider';
 import { useNavigationContext } from '@/app/providers/NavigationProvider';
-import { openWorkflowFileTab } from '@/app/utils/open-views';
 
 import AiOutput, { AiOutputRef } from '@/features/ai/components/AiOutput';
 import TextInput, { TextInputRef } from '@/features/ai/components/CommandInput';
@@ -131,8 +130,6 @@ export function ProjectView() {
     useNavigationContext();
   const onOpenDashboard = () => setDashboardModeAndPersist(true);
 
-  // ワークフローファイルを別タブで開く
-  const onOpenWorkflowFile = openWorkflowFileTab;
   // Refs
   const textInputRef = useRef<TextInputRef>(null);
   const aiOutputRef = useRef<AiOutputRef>(null);
@@ -328,7 +325,6 @@ export function ProjectView() {
                       isUploadingFile={isUploadingFile}
                       uploadProgress={uploadProgress}
                       onCancelUpload={onCancelUpload}
-                      onOpenWorkflowFile={onOpenWorkflowFile}
                     />
                   </div>
 

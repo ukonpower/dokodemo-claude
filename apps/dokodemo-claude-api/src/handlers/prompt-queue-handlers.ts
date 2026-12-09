@@ -26,7 +26,6 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
       sendClearBefore,
       isAutoCommit,
       isAutoCommitPush,
-      isCodexReview,
       model,
       loop,
     } = data;
@@ -42,7 +41,6 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
         isAutoCommit,
         isAutoCommitPush,
         model,
-        isCodexReview,
         loop
       );
       socket.emit('prompt-added-to-queue', {
@@ -92,7 +90,6 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
       sendClearBefore,
       isAutoCommit,
       isAutoCommitPush,
-      isCodexReview,
       model,
       loop,
     } = data;
@@ -109,7 +106,6 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
         isAutoCommit,
         isAutoCommitPush,
         model,
-        isCodexReview,
         loop
       );
       socket.emit('prompt-updated-in-queue', {

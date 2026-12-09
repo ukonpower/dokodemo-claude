@@ -8,7 +8,6 @@ import React, {
 } from 'react';
 import {
   ArrowUp,
-  Check,
   ChevronDown,
   ChevronUp,
   ChevronsLeft,
@@ -151,7 +150,7 @@ interface TextInputProps {
   currentProvider?: AiProvider;
   /** 現在のリポジトリパス（履歴管理用） */
   currentRepository?: string;
-  /** プライマリインスタンスかどうか（false の場合はキュー/Auto ワークフロー非表示） */
+  /** プライマリインスタンスかどうか（false の場合はキュー/ループ非表示） */
   isPrimary?: boolean;
   /** 送信操作の無効化フラグ（ネットワーク切断時など、送信できない状態） */
   disabled?: boolean;
@@ -171,28 +170,12 @@ interface TextInputProps {
   uploadProgress?: number | null;
   /** 進行中のアップロードを中断するハンドラ（オプション） */
   onCancelUpload?: () => void;
-  /** ワークフローファイルを開くハンドラ（オプション） */
-  onOpenWorkflowFile?: (path: string) => void;
-  /** ワークフローコントロール（research/plan/Auto 等）とファイルリンクを非表示にする */
-  hideWorkflowControls?: boolean;
+  /** スキルボタン（Worktree）の行を非表示にする */
+  hideSkillControls?: boolean;
 }
 
-// ワークフロースキルの定義
-const WORKFLOW_SKILLS = [
-  { value: '', label: 'なし' },
-  { value: 'research', label: 'Research', command: '/dokodemo-claude-tools:workflow-research', file: '.workflow-tools/research.md' },
-  { value: 'plan', label: 'Plan', command: '/dokodemo-claude-tools:workflow-plan', file: '.workflow-tools/plan.md' },
-  { value: 'codex-review', label: 'Review', command: '/dokodemo-claude-tools:workflow-plan-codexreview', file: '.workflow-tools/plan-review.md' },
-  { value: 'implement', label: 'Implement', command: '/dokodemo-claude-tools:workflow-implement' },
-  { value: 'worktree', label: 'Worktree', command: '/dokodemo-claude-tools:worktree-manage' },
-] as const;
-
-// Worktree スキルはワークフローパイプライン（research→plan→...）とは別枠として
-// Auto の右側に独立配置するため、メインのスキルグループとは分けて扱う
-const WORKTREE_SKILL = WORKFLOW_SKILLS.find(
-  (s): s is Extract<(typeof WORKFLOW_SKILLS)[number], { command: string }> =>
-    s.value === 'worktree'
-);
+// Worktree ボタン: 選択中の送信に前置するスラッシュコマンド
+const WORKTREE_SKILL_COMMAND = '/dokodemo-claude-tools:worktree-manage';
 
 /**
  * TextInputの公開メソッド
@@ -225,8 +208,7 @@ const TextInput = forwardRef<TextInputRef, TextInputProps>(
       isUploadingFile = false,
       uploadProgress = null,
       onCancelUpload,
-      onOpenWorkflowFile,
-      hideWorkflowControls = false,
+      hideSkillControls = false,
     },
     ref
   ) => {
@@ -322,7 +304,7 @@ const TextInput = forwardRef<TextInputRef, TextInputProps>(
     const sendClearBefore = sendSettings?.sendClear ?? false;
     const autoCommit: AutoCommitMode = sendSettings?.autoCommit ?? 'off';
     const model = sendSettings?.model ?? '';
-    const rawWorkflowSkill = sendSettings?.workflowSkill ?? '';
+    const worktreeSkill = sendSettings?.worktreeSkill ?? false;
 
     // ループ設定（ループモード時のみ有効）
     const loopEnabled = sendMode === 'loop';
@@ -338,9 +320,6 @@ const TextInput = forwardRef<TextInputRef, TextInputProps>(
     const loopPlanningModel =
       sendSettings?.loopPlanningModel || DEFAULT_PLANNING_MODEL;
     const loopPlanningPrompt = sendSettings?.loopPlanningPrompt ?? '';
-    // 非プライマリでは Auto ワークフローを使えないため、auto を空に丸める
-    const workflowSkill =
-      !isPrimary && rawWorkflowSkill === 'auto' ? '' : rawWorkflowSkill;
 
     // モデル選択肢（組み込み + カスタム）
     const { options: modelOptions, addCustomModel, removeCustomModel } =
@@ -498,60 +477,9 @@ const TextInput = forwardRef<TextInputRef, TextInputProps>(
         // 履歴に追加（プレフィックスなしの元コマンドを保存）
         addToHistory(command);
 
-        // Auto ワークフローモード（research → plan [→ review] [→ implement]）
-        if (workflowSkill === 'auto' && onAddToQueue) {
-          const autoTarget = sendSettings?.autoTarget ?? 'plan';
-          const autoReview = sendSettings?.autoReview ?? false;
-          const autoClear = sendSettings?.autoClear ?? false;
-          // Auto は複数プロンプトをキューへ積むワークフローなのでキューモードに切り替える
-          handleSettingChange('sendMode', 'queue');
-          onAddToQueue(
-            formatSkillCommand(`/workflow-research ${command}`),
-            autoClear,
-            'off',
-            undefined
-          );
-          onAddToQueue(
-            formatSkillCommand(`/workflow-plan ${command}`),
-            false,
-            'off',
-            undefined
-          );
-          if (autoReview) {
-            onAddToQueue(
-              formatSkillCommand(`/dokodemo-claude-tools:workflow-plan-codexreview`),
-              false,
-              'off',
-              undefined
-            );
-          }
-          if (autoTarget === 'implement') {
-            onAddToQueue(
-              formatSkillCommand(`/workflow-implement`),
-              autoClear,
-              'off',
-              undefined
-            );
-          }
-
-          setCommand('');
-          handleSettingChange('workflowSkill', '');
-          setHistoryIndex(-1);
-          setTempCommand('');
-          try {
-            localStorage.removeItem(getStorageKey());
-          } catch (error) {
-            console.warn('localStorage のクリアに失敗しました:', error);
-          }
-          return;
-        }
-
-        // workflowSkill が選択されている場合、プレフィックスを付与
-        const skillDef = workflowSkill
-          ? WORKFLOW_SKILLS.find(s => s.value === workflowSkill)
-          : undefined;
-        const finalCommand = skillDef && 'command' in skillDef
-          ? `${formatSkillCommand(skillDef.command)} ${command}`
+        // Worktree ボタンが選択されている場合、スキルのコマンドを前置する
+        const finalCommand = worktreeSkill
+          ? `${formatSkillCommand(WORKTREE_SKILL_COMMAND)} ${command}`
           : command;
 
         // キュー追加モードの場合
@@ -586,9 +514,9 @@ const TextInput = forwardRef<TextInputRef, TextInputProps>(
         }
 
         setCommand('');
-        // ワークフロースキルをリセット
-        if (workflowSkill) {
-          handleSettingChange('workflowSkill', '');
+        // Worktree ボタンの選択は 1 回の送信で解除する
+        if (worktreeSkill) {
+          handleSettingChange('worktreeSkill', false);
         }
         // 履歴ナビゲーションをリセット
         setHistoryIndex(-1);
@@ -1545,133 +1473,27 @@ const TextInput = forwardRef<TextInputRef, TextInputProps>(
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
       >
-        {/* ワークフロー行（PCでは1行にまとめる） */}
-        {onAddToQueue && !hideWorkflowControls && (
-          <div className={s.workflowRow}>
-        {/* ワークフローコントロール */}
-          <div className={s.workflowControls}>
-            {/* 行1: スキル選択 + Auto */}
-            <div className={s.skillRow}>
-              <div className={s.skillGroup}>
-                {WORKFLOW_SKILLS.filter((skill) => skill.value !== 'worktree').map((skill) => (
-                  <button
-                    key={skill.value}
-                    type="button"
-                    onClick={() => {
-                      if (workflowSkill === skill.value && 'command' in skill) {
-                        onSendCommand(formatSkillCommand(skill.command));
-                        handleSettingChange('workflowSkill', '');
-                      } else {
-                        handleSettingChange('workflowSkill', skill.value);
-                      }
-                    }}
-                    disabled={disabled}
-                    className={`${s.skillButton} ${workflowSkill === skill.value ? s.active : ''}`}
-                    title={`Workflow: ${skill.label}${'command' in skill && workflowSkill === skill.value ? '（もう一度クリックで実行）' : ''}`}
-                  >
-                    {skill.label}
-                  </button>
-                ))}
-                {isPrimary && (
-                  <>
-                    <div className={s.skillDivider} />
-                    <button
-                      type="button"
-                      onClick={() => handleSettingChange('workflowSkill', workflowSkill === 'auto' ? '' : 'auto')}
-                      disabled={disabled}
-                      className={`${s.skillButton} ${workflowSkill === 'auto' ? s.active : ''}`}
-                    >
-                      Auto
-                    </button>
-                  </>
-                )}
-              </div>
-              {/* Worktree: パイプラインとは別枠として Auto の右側に独立配置 */}
-              {WORKTREE_SKILL && (
-                <div className={s.worktreeGroup}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (workflowSkill === WORKTREE_SKILL.value) {
-                        onSendCommand(formatSkillCommand(WORKTREE_SKILL.command));
-                        handleSettingChange('workflowSkill', '');
-                      } else {
-                        handleSettingChange('workflowSkill', WORKTREE_SKILL.value);
-                      }
-                    }}
-                    disabled={disabled}
-                    className={`${s.skillButton} ${s.worktreeButton} ${workflowSkill === WORKTREE_SKILL.value ? s.active : ''}`}
-                    title={`Workflow: ${WORKTREE_SKILL.label}${workflowSkill === WORKTREE_SKILL.value ? '（もう一度クリックで実行）' : ''}`}
-                  >
-                    {WORKTREE_SKILL.label}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Autoオプション（Auto選択時のみ展開、プライマリ限定） */}
-            {isPrimary && workflowSkill === 'auto' && (
-              <div className={s.autoOptions}>
-                <div className={s.autoTargetGroup}>
-                  <span className={s.autoTargetLabel}>到達</span>
-                  {(['plan', 'implement'] as const).map((target) => (
-                    <button
-                      key={target}
-                      type="button"
-                      onClick={() => handleSettingChange('autoTarget', target)}
-                      disabled={disabled}
-                      className={`${s.autoTargetButton} ${(sendSettings?.autoTarget ?? 'plan') === target ? s.active : ''}`}
-                    >
-                      {target === 'plan' ? 'Plan' : 'Impl'}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleSettingChange('autoReview', !sendSettings?.autoReview)}
-                  disabled={disabled}
-                  className={`${s.autoCheckButton} ${sendSettings?.autoReview ? s.active : ''}`}
-                  title="Plan後にCodex Reviewを実行"
-                >
-                  <span className={`${s.checkIcon} ${sendSettings?.autoReview ? s.checked : ''}`}>
-                    {sendSettings?.autoReview && <Check strokeWidth={3} />}
-                  </span>
-                  Review
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSettingChange('autoClear', !sendSettings?.autoClear)}
-                  disabled={disabled}
-                  className={`${s.autoCheckButton} ${sendSettings?.autoClear ? s.active : ''}`}
-                  title="各ステップ前に /clear を実行"
-                >
-                  <span className={`${s.checkIcon} ${sendSettings?.autoClear ? s.checked : ''}`}>
-                    {sendSettings?.autoClear && <Check strokeWidth={3} />}
-                  </span>
-                  /clear
-                </button>
-              </div>
-            )}
-
-          </div>
-        {/* ファイルリンク（右寄せ・ワークフローコンテナの外） */}
-        {onOpenWorkflowFile && (
-          <div className={s.fileLinks}>
-            {WORKFLOW_SKILLS.filter((sk): sk is typeof sk & { file: string } => 'file' in sk).map((skill) => (
+        {/* スキル行: Worktree（選択中は送信に worktree-manage を前置。もう一度クリックで単体実行） */}
+        {onAddToQueue && !hideSkillControls && (
+          <div className={s.skillRow}>
+            <div className={s.worktreeGroup}>
               <button
-                key={`file-${skill.value}`}
                 type="button"
-                onClick={() => onOpenWorkflowFile(skill.file)}
+                onClick={() => {
+                  if (worktreeSkill) {
+                    onSendCommand(formatSkillCommand(WORKTREE_SKILL_COMMAND));
+                    handleSettingChange('worktreeSkill', false);
+                  } else {
+                    handleSettingChange('worktreeSkill', true);
+                  }
+                }}
                 disabled={disabled}
-                className={s.fileLink}
-                title={`${skill.label.toLowerCase()}.md を開く`}
+                className={`${s.skillButton} ${worktreeSkill ? s.active : ''}`}
+                title={`Worktree${worktreeSkill ? '（もう一度クリックで実行）' : ''}`}
               >
-                <FileText className={s.fileLinkIcon} />
-                {skill.label.toLowerCase()}.md
+                Worktree
               </button>
-            ))}
-          </div>
-        )}
+            </div>
           </div>
         )}
 

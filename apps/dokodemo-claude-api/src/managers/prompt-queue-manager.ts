@@ -202,7 +202,6 @@ export class PromptQueueManager extends EventEmitter {
       sendClearBefore?: boolean;
       isAutoCommit?: boolean;
       isAutoCommitPush?: boolean;
-      isCodexReview?: boolean;
       model?: string;
       loop?: {
         judge: 'ai' | 'user' | 'none';
@@ -249,7 +248,6 @@ export class PromptQueueManager extends EventEmitter {
         sendClearBefore: options?.sendClearBefore,
         isAutoCommit: options?.isAutoCommit,
         isAutoCommitPush: options?.isAutoCommitPush,
-        isCodexReview: options?.isCodexReview,
         model: options?.model,
         loop,
       };
@@ -335,7 +333,6 @@ export class PromptQueueManager extends EventEmitter {
       sendClearBefore?: boolean;
       isAutoCommit?: boolean;
       isAutoCommitPush?: boolean;
-      isCodexReview?: boolean;
       model?: string;
       // null: ループ解除 / 値あり: 設定項目を差し替え（iteration 等の状態は維持）
       loop?: {
@@ -371,9 +368,6 @@ export class PromptQueueManager extends EventEmitter {
     }
     if (updates.isAutoCommitPush !== undefined) {
       item.isAutoCommitPush = updates.isAutoCommitPush;
-    }
-    if (updates.isCodexReview !== undefined) {
-      item.isCodexReview = updates.isCodexReview;
     }
     if (updates.model !== undefined) {
       item.model = updates.model;
@@ -937,22 +931,9 @@ export class PromptQueueManager extends EventEmitter {
       return;
     }
 
-    // Codexレビュー処理中の場合
-    if (state.currentItemId === 'codex-review') {
-      state.isProcessing = false;
-      state.currentItemId = undefined;
-
-      await this.persistQueues();
-      this.emitQueueUpdated(repositoryPath, provider, state);
-
-      await this.processNextItem(repositoryPath, provider);
-      return;
-    }
-
     // 処理中のアイテムを完了にする
     let shouldAutoCommit = false;
     let shouldAutoCommitPush = false;
-    let shouldCodexReview = false;
     if (state.currentItemId) {
       const currentItem = state.queue.find(
         (item) => item.id === state.currentItemId
@@ -961,7 +942,6 @@ export class PromptQueueManager extends EventEmitter {
         currentItem.status = 'completed';
         shouldAutoCommit = currentItem.isAutoCommit || false;
         shouldAutoCommitPush = currentItem.isAutoCommitPush || false;
-        shouldCodexReview = currentItem.isCodexReview || false;
 
         this.emit('prompt-queue-processing-completed', {
           repositoryPath,
@@ -970,7 +950,7 @@ export class PromptQueueManager extends EventEmitter {
           success: true,
         });
 
-        // ループアイテムなら、shouldAutoCommit / shouldCodexReview 判定の前に
+        // ループアイテムなら、shouldAutoCommit 判定の前に
         // 同一アイテムを pending に戻して末尾へ再投入する
         // （周回ごとに completed を積まない）
         if (currentItem.loop) {
@@ -985,7 +965,6 @@ export class PromptQueueManager extends EventEmitter {
               loop.modelRestorePending = true;
             }
             shouldAutoCommit = false;
-            shouldCodexReview = false;
             currentItem.status = 'pending';
             const idx = state.queue.indexOf(currentItem);
             if (idx !== -1) {
@@ -1031,34 +1010,6 @@ export class PromptQueueManager extends EventEmitter {
           }
         }
       }
-    }
-
-    // Codexレビューが必要な場合（auto-commitより先に実行）
-    if (shouldCodexReview && this.aiSessionAdapter) {
-      state.currentItemId = 'codex-review';
-      await this.persistQueues();
-      this.emitQueueUpdated(repositoryPath, provider, state);
-
-      try {
-        const session = await this.aiSessionAdapter.ensureSession(
-          repositoryPath,
-          provider
-        );
-
-        await this.sendSlashCommand(
-          session.id,
-          '/dokodemo-claude-tools:workflow-plan-codexreview',
-          session.coldStart,
-          { repositoryPath, provider, itemId: 'codex-review' }
-        );
-      } catch (error) {
-        console.error('[PromptQueueManager] Codexレビューセッションエラー:', error);
-        state.isProcessing = false;
-        state.currentItemId = undefined;
-        await this.persistQueues();
-        await this.processNextItem(repositoryPath, provider);
-      }
-      return;
     }
 
     // 自動コミットが必要な場合
@@ -1445,7 +1396,7 @@ export class PromptQueueManager extends EventEmitter {
    * コールドスタート時は CLI 起動完了を待ってから送り、Enter 取りこぼし対策で
    * Enter を 1 回追加送信する。
    * 最初の write が PTY 失敗で false を返した場合は、watchdog を待たず即時で
-   * failed に倒す（itemId にはセンチネル 'auto-commit' / 'codex-review' を渡す）。
+   * failed に倒す（itemId にはセンチネル 'auto-commit' を渡す）。
    */
   private async sendSlashCommand(
     sessionId: string,
