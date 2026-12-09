@@ -810,7 +810,6 @@ export interface ClientToServerEvents {
     sendClearBefore?: boolean;
     isAutoCommit?: boolean;
     isAutoCommitPush?: boolean;
-    isCodexReview?: boolean;
     model?: string;
     loop?: {
       judge: 'ai' | 'user' | 'none';
@@ -833,7 +832,6 @@ export interface ClientToServerEvents {
     sendClearBefore?: boolean;
     isAutoCommit?: boolean;
     isAutoCommitPush?: boolean;
-    isCodexReview?: boolean;
     model?: string;
     // null: ループ解除 / 値あり: 設定を差し替え（iteration 等の状態は維持）
     loop?: {

@@ -7,52 +7,11 @@
   }
 }
 
-.workflowRow {
-  display: flex;
-  flex-direction: column;
-  gap: $space-2xs;
-
-  // PC ではスキル行とファイルリンクを 1 行に並べる
-  @include lg-up {
-    flex-direction: row;
-    align-items: center;
-    gap: $space-sm;
-  }
-}
-
-.workflowControls {
-  display: flex;
-  flex-direction: column;
-  gap: $space-2xs;
-
-  @include lg-up {
-    display: inline-flex;
-    flex-direction: column;
-  }
-}
-
 .skillRow {
   display: flex;
   align-items: center;
   gap: $space-2xs;
   min-width: 0;
-}
-
-.skillGroup {
-  display: flex;
-  align-items: center;
-  // Worktree ボタンと同一行に収めるため、余った幅だけ使い overflow-x でスクロール
-  flex: 1 1 0%;
-  min-width: 0;
-  background-color: $dark-bg-secondary;
-  border-radius: $radius-lg;
-  // 溝の内側余白は付けない。プロジェクト画面では溝が背景と同色で見えず、
-  // 余白の分だけ端のボタンが入力欄より内側にずれて見えるため
-  overflow-x: auto;
-
-  @include lg-up {
-    flex: 0 1 auto;
-  }
 }
 
 .skillButton {
@@ -94,13 +53,7 @@
   }
 }
 
-.skillDivider {
-  width: 1px;
-  height: 1rem;
-  margin: 0 $space-3xs;
-}
-
-// Worktree ボタンをワークフローパイプラインとは別枠のピルとして独立配置
+// Worktree ボタンを溝付きのピルに収める
 .worktreeGroup {
   display: flex;
   align-items: center;
@@ -108,166 +61,6 @@
   background-color: $dark-bg-secondary;
   border-radius: $radius-lg;
   padding: $space-3xs;
-}
-
-.worktreeButton {
-  flex: initial;
-}
-
-.autoOptions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: $space-2xs;
-  padding-left: $space-3xs;
-}
-
-.autoTargetGroup {
-  display: flex;
-  align-items: center;
-  background-color: $dark-bg-secondary;
-  border-radius: $radius-lg;
-  padding: $space-3xs;
-}
-
-.autoTargetLabel {
-  font-size: $font-size-2xs;
-  color: $dark-text-muted;
-  padding: 0 $space-xs;
-  user-select: none;
-}
-
-.autoTargetButton {
-  padding: $space-2xs $space-sm;
-  border-radius: $radius-md;
-  font-size: $font-size-xs;
-  line-height: 1rem;
-  font-weight: $font-weight-medium;
-  touch-action: manipulation;
-  transition: all $transition-fast $transition-easing;
-  background: none;
-  border: none;
-  cursor: pointer;
-
-  @include sm-up {
-    padding: $space-3xs $space-xs;
-  }
-
-  &.active {
-    background-color: $dark-bg-active;
-    color: $dark-text-primary;
-    box-shadow: $shadow-sm;
-  }
-
-  &:not(.active) {
-    color: $dark-text-secondary;
-
-    &:hover {
-      background-color: $dark-bg-tertiary;
-      color: $dark-text-primary;
-    }
-  }
-}
-
-.autoCheckButton {
-  display: flex;
-  align-items: center;
-  gap: $space-2xs;
-  padding: $space-2xs $space-sm;
-  border-radius: $radius;
-  font-size: $font-size-xs;
-  line-height: 1rem;
-  font-weight: $font-weight-medium;
-  touch-action: manipulation;
-  transition: all $transition-fast $transition-easing;
-  background-color: $dark-bg-tertiary;
-  border: none;
-  cursor: pointer;
-
-  @include sm-up {
-    padding: $space-3xs $space-xs;
-  }
-
-  &.active {
-    background-color: $dark-bg-active;
-    color: $dark-text-primary;
-    box-shadow: $shadow-sm;
-  }
-
-  &:not(.active) {
-    color: $dark-text-secondary;
-
-    &:hover {
-      background-color: $dark-bg-hover;
-      color: $dark-text-primary;
-    }
-  }
-}
-
-.checkIcon {
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: $radius-sm;
-  border: none;
-  // 置き場所のボタンが tertiary / hover の面を持つため、それより明るい段にして枠を見せる
-  background-color: $dark-bg-active;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: $font-size-2xs;
-
-  svg {
-    width: 0.625rem;
-    height: 0.625rem;
-  }
-
-  &.checked {
-    background-color: $accent;
-    color: $accent-fg;
-  }
-}
-
-.fileLinks {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: $space-2xs;
-
-  // PC ではスキル行の右側へ寄せて同一行に配置
-  @include lg-up {
-    margin-left: auto;
-  }
-}
-
-.fileLink {
-  display: flex;
-  align-items: center;
-  gap: $space-2xs;
-  padding: $space-3xs $space-xs;
-  border-radius: $radius;
-  font-size: $font-size-xs;
-  font-family: $font-mono;
-  color: $dark-text-secondary;
-  background-color: $dark-bg-tertiary;
-  border: none;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: all $transition-fast $transition-easing;
-
-  &:hover {
-    color: $dark-text-primary;
-    background-color: $dark-bg-hover;
-  }
-
-  &:disabled {
-    opacity: 0.3;
-  }
-}
-
-.fileLinkIcon {
-  width: 0.75rem;
-  height: 0.75rem;
-  flex-shrink: 0;
 }
 
 .formWrapper {

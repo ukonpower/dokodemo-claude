@@ -803,7 +803,6 @@ export class ProcessManager extends EventEmitter {
     isAutoCommit?: boolean,
     isAutoCommitPush?: boolean,
     model?: string,
-    isCodexReview?: boolean,
     loop?: {
       judge: 'ai' | 'user' | 'none';
       judgeEveryN: number;
@@ -816,7 +815,7 @@ export class ProcessManager extends EventEmitter {
       repositoryPath,
       provider,
       prompt,
-      { sendClearBefore, isAutoCommit, isAutoCommitPush, model, isCodexReview, loop }
+      { sendClearBefore, isAutoCommit, isAutoCommitPush, model, loop }
     );
     if (!result.ok) {
       throw new Error(result.error.message);
@@ -947,7 +946,6 @@ export class ProcessManager extends EventEmitter {
     isAutoCommit?: boolean,
     isAutoCommitPush?: boolean,
     model?: string,
-    isCodexReview?: boolean,
     loop?:
       | {
           judge: 'ai' | 'user' | 'none';
@@ -968,7 +966,6 @@ export class ProcessManager extends EventEmitter {
         isAutoCommit,
         isAutoCommitPush,
         model,
-        isCodexReview,
         loop,
       }
     );

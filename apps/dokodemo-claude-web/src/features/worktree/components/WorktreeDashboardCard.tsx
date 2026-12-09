@@ -379,7 +379,7 @@ function WorktreeDashboardCard({
             isUploadingFile={isUploadingFile}
             uploadProgress={uploadProgress}
             onCancelUpload={onCancelUpload}
-            hideWorkflowControls
+            hideSkillControls
           />
         </div>
       )}

@@ -45,7 +45,6 @@ export interface PromptQueueItem {
   // 自動コミット時に push まで行うか（既定 false = コミットのみ）。
   // 無人ループでは push が「公開行為」になるため、既定では push しない
   isAutoCommitPush?: boolean;
-  isCodexReview?: boolean; // 完了後にCodexレビューを自動実行するか
   model?: string; // 使用するモデル（例: 'opus', 'sonnet', 'haiku'）
   loop?: PromptLoopState; // 設定されているとループアイテムとして扱う
 }

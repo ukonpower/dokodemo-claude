@@ -9,13 +9,6 @@ dokodemo-claude に同梱された Claude Code プラグイン。dokodemo-claude
 - `dokodemo-preview` — 画像を dokodemo-claude Web UI にアップロードしてプレビュー表示
 
 
-### ワークフロースキル
-
-- `workflow-research` — コードベースを深く調査
-- `workflow-plan` — 実装計画を作成・更新
-- `workflow-implement` — 計画に沿って実装を実行
-- `workflow-plan-codexreview` — Codex にプランのレビュー依頼
-
 ### Git コマンド
 
 - `/commit` — 変更内容を確認し、コミットメッセージを生成してコミット

@@ -9,12 +9,3 @@ export function openFileViewerTab(): void {
   url.searchParams.set('view', 'files');
   window.open(url.toString(), '_blank');
 }
-
-/** 指定ファイル（ワークフローファイル等）を全画面表示で別タブに開く */
-export function openWorkflowFileTab(path: string): void {
-  const url = new URL(window.location.href);
-  url.searchParams.set('view', 'files');
-  url.searchParams.set('file', path);
-  url.searchParams.set('fullscreen', '1');
-  window.open(url.toString(), '_blank');
-}

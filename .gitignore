@@ -146,7 +146,6 @@ processes/
 
 # AI assistant working files (dokodemo-claude specific)
 .claude/
-.workflow-tools/
 .serena/
 
 # Legacy backend directory (migrated to apps/dokodemo-claude-api)

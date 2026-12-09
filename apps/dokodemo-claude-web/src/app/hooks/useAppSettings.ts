@@ -26,10 +26,8 @@ export interface CommandSendSettings {
   sendClear: boolean;
   autoCommit: AutoCommitMode;
   model?: string;
-  workflowSkill?: string;
-  autoTarget?: 'plan' | 'implement';
-  autoReview?: boolean;
-  autoClear?: boolean;
+  // Worktree ボタンの選択状態（次の送信に worktree-manage を前置する）
+  worktreeSkill?: boolean;
   // プロンプトループ設定（sendMode === 'loop' のとき有効）
   loopJudge?: 'ai' | 'user' | 'none';
   loopJudgeEveryN?: number;
