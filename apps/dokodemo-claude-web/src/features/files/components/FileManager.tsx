@@ -20,6 +20,11 @@ import {
 import * as tus from 'tus-js-client';
 import type { UploadedFileInfo } from '@/types';
 import { BACKEND_URL } from '@/shared/utils/backend-url';
+import {
+  getMediaDownloadUrl,
+  getMediaOriginalUrl,
+  getMediaThumbnailUrl,
+} from '@/features/files/utils/media-url';
 import { useCopyToClipboard } from '@/shared/hooks/useCopyToClipboard';
 import ImageLightbox from '@/shared/components/ImageLightbox';
 import type { LightboxItem } from '@/shared/components/ImageLightbox';
@@ -107,7 +112,7 @@ const FileManager = forwardRef<FileManagerHandle, FileManagerProps>(function Fil
     return mediaFiles.map((f) => ({
       id: f.id,
       filename: f.filename,
-      imageUrl: `${BACKEND_URL}/api/media/${encodeURIComponent(rid)}/${encodeURIComponent(f.filename)}`,
+      imageUrl: getMediaOriginalUrl(rid, f.filename),
       copyPath: f.path,
       type: f.type as 'image' | 'video',
       title: f.title,
@@ -213,7 +218,7 @@ const FileManager = forwardRef<FileManagerHandle, FileManagerProps>(function Fil
   // Content-Disposition: attachment を返すURLへの直リンクでブラウザのネイティブダウンロードに任せる
   const handleDownload = useCallback(
     (file: UploadedFileInfo) => {
-      const url = `${BACKEND_URL}/api/media/${encodeURIComponent(rid)}/${encodeURIComponent(file.filename)}?download=1`;
+      const url = getMediaDownloadUrl(rid, file.filename);
       const link = document.createElement('a');
       link.href = url;
       link.download = file.filename;
@@ -227,7 +232,7 @@ const FileManager = forwardRef<FileManagerHandle, FileManagerProps>(function Fil
   // download=1 なしの URL を新規タブで開き、ブラウザの inline 表示に任せる
   const handleOpenInBrowser = useCallback(
     (file: UploadedFileInfo) => {
-      const url = `${BACKEND_URL}/api/media/${encodeURIComponent(rid)}/${encodeURIComponent(file.filename)}`;
+      const url = getMediaOriginalUrl(rid, file.filename);
       window.open(url, '_blank', 'noopener,noreferrer');
     },
     [rid]
@@ -287,12 +292,6 @@ const FileManager = forwardRef<FileManagerHandle, FileManagerProps>(function Fil
 
   const closeLightbox = useCallback(() => { setLightboxOpen(false); }, []);
   const closeMarkdownLightbox = useCallback(() => { setMarkdownFile(null); }, []);
-
-  const getThumbnailUrl = useCallback(
-    (filename: string) =>
-      `${BACKEND_URL}/api/media/${encodeURIComponent(rid)}/${encodeURIComponent(filename)}`,
-    [rid]
-  );
 
   const enableDrop = !readOnly;
 
@@ -387,7 +386,7 @@ const FileManager = forwardRef<FileManagerHandle, FileManagerProps>(function Fil
               {file.type === 'video' ? (
                 <>
                   <video
-                    src={getThumbnailUrl(file.filename)}
+                    src={getMediaOriginalUrl(rid, file.filename)}
                     className={s.mediaFill}
                     muted
                     preload="metadata"
@@ -400,7 +399,7 @@ const FileManager = forwardRef<FileManagerHandle, FileManagerProps>(function Fil
                 </>
               ) : file.type === 'image' ? (
                 <img
-                  src={getThumbnailUrl(file.filename)}
+                  src={getMediaThumbnailUrl(rid, file.filename)}
                   alt={file.title || displayName}
                   className={s.mediaFill}
                   loading="lazy"
