@@ -1,4 +1,10 @@
-import { useRef, useCallback, useState, useEffect } from 'react';
+import {
+  useRef,
+  useCallback,
+  useState,
+  useEffect,
+  type CSSProperties,
+} from 'react';
 import {
   LayoutDashboard,
   ChevronLeft,
@@ -9,6 +15,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import Button from '@/shared/components/Button';
+import { useResizableWidth } from '@/shared/hooks/useResizableWidth';
 import { repositoryIdMap } from '@/shared/utils/repository-id-map';
 import { useSocketContext } from '@/app/providers/SocketProvider';
 import { useRepositoryContext } from '@/features/repo/providers/RepositoryProvider';
@@ -48,6 +55,14 @@ function getSideColCollapseKey(repo: string): string {
     ? `${SIDECOL_COLLAPSE_KEY_PREFIX}-${repo}`
     : SIDECOL_COLLAPSE_KEY_PREFIX;
 }
+
+// 右列の幅（px）。ドラッグで変えた幅を全リポジトリ共通で保存する
+const SIDECOL_WIDTH_KEY = 'dokodemo-sidecol-width';
+const SIDECOL_DEFAULT_WIDTH = 340;
+const SIDECOL_MIN_WIDTH = 240;
+// 右列はビューポートの 7 割まで。かつ CLI 側に最低これだけ残す
+const SIDECOL_MAX_VIEWPORT_RATIO = 0.7;
+const CLI_MIN_WIDTH = 360;
 
 function getStoredSideColCollapsed(repo: string): boolean {
   try {
@@ -174,6 +189,22 @@ export function ProjectView() {
     requestAnimationFrame(() => aiOutputRef.current?.resize());
   }, [currentRepo]);
 
+  // 右列の幅（CLI との境目のスプリッタをドラッグして変える）
+  const cliInnerRowRef = useRef<HTMLDivElement>(null);
+  const handleSideColResizeCommit = useCallback(() => {
+    requestAnimationFrame(() => aiOutputRef.current?.resize());
+  }, []);
+  const sideColResize = useResizableWidth({
+    storageKey: SIDECOL_WIDTH_KEY,
+    defaultWidth: SIDECOL_DEFAULT_WIDTH,
+    minWidth: SIDECOL_MIN_WIDTH,
+    maxViewportRatio: SIDECOL_MAX_VIEWPORT_RATIO,
+    minOppositeWidth: CLI_MIN_WIDTH,
+    containerRef: cliInnerRowRef,
+    anchorRight: true,
+    onCommit: handleSideColResizeCommit,
+  });
+
   // ESC キーで全画面解除。ただし textarea / input フォーカス中の ESC は
   // CLI への ESC 送信（プロンプト中断等）に使われるため対象外にする
   // （xterm のヘルパー textarea もここで除外される）
@@ -294,6 +325,7 @@ export function ProjectView() {
 
             <div className={s.cliBody}>
               <div
+                ref={cliInnerRowRef}
                 className={`${s.cliInnerRow} ${isCliFullscreen ? s.cliInnerRowFullscreen : ''}`}
               >
                 <div className={s.cliMainCol}>
@@ -353,9 +385,9 @@ export function ProjectView() {
                   )}
                 </div>
 
-                {/* 右列の開閉。操作対象と結びついて見えるよう、開いている間は
-                    CLI と右列の境目に取っ手を、畳んでいる間は右端に帯を置く。
-                    折りたたみは PC（lg 以上）だけの機能なので、どちらも lg 未満では隠す */}
+                {/* 右列の開閉と幅変更。開いている間は CLI と右列の境目がスプリッタ
+                    （ドラッグで幅変更・ダブルクリックで既定幅）で、その縦中央に畳む取っ手を置く。
+                    畳んでいる間は右端に帯を置く。どちらも PC（lg 以上）だけの機能なので lg 未満では隠す */}
                 {isSideColCollapsed && (
                   <button
                     type="button"
@@ -369,7 +401,23 @@ export function ProjectView() {
                   </button>
                 )}
                 {!isSideColCollapsed && (
-                  <div className={s.sideColBoundary}>
+                  <div
+                    className={`${s.sideColBoundary} ${sideColResize.isDragging ? s.sideColBoundaryDragging : ''}`}
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="右列の幅"
+                    aria-valuenow={Math.round(sideColResize.width)}
+                    aria-valuemin={sideColResize.minWidth}
+                    aria-valuemax={Math.round(sideColResize.maxWidth)}
+                    tabIndex={0}
+                    title="ドラッグで幅を変更 / ダブルクリックで元の幅に戻す"
+                    onPointerDown={sideColResize.handlePointerDown}
+                    onKeyDown={sideColResize.handleKeyDown}
+                    onDoubleClick={(e) => {
+                      if ((e.target as HTMLElement).closest('button')) return;
+                      sideColResize.reset();
+                    }}
+                  >
                     <button
                       type="button"
                       className={s.sideColHandle}
@@ -386,6 +434,11 @@ export function ProjectView() {
                 {/* 右列：SidePanel（lg 未満では縦積み最下部・全幅） */}
                 <div
                   className={`${s.sideCol} ${isSideColCollapsed ? s.sideColCollapsed : ''}`}
+                  style={
+                    {
+                      '--side-col-width': `${sideColResize.width}px`,
+                    } as CSSProperties
+                  }
                 >
                   {currentRepo && currentRid && (
                     <SidePanel onAnnotateImage={handleAnnotateImage} />
@@ -394,6 +447,9 @@ export function ProjectView() {
               </div>
             </div>
           </section>
+
+          {/* スプリッタのドラッグ中だけ全面に被せ、xterm や iframe にポインタを吸われないようにする */}
+          {sideColResize.isDragging && <div className={s.resizeOverlay} />}
 
           {/* ターミナルエリア */}
           <section className={`${s.terminalSection} ${terminals.length > 0 ? s.terminalSectionExpanded : ''}`}>
