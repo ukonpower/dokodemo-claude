@@ -9,7 +9,7 @@ import {
   Eye,
 } from 'lucide-react';
 import type { UploadedFileInfo } from '@/types';
-import { BACKEND_URL } from '@/shared/utils/backend-url';
+import { getMediaOriginalUrl } from '@/features/files/utils/media-url';
 import MarkdownViewer from '@/shared/components/MarkdownViewer';
 import { useOverlayClose } from '@/shared/hooks/useOverlayClose';
 import s from './MarkdownLightbox.module.scss';
@@ -45,7 +45,7 @@ const MarkdownLightbox: React.FC<MarkdownLightboxProps> = ({
     let cancelled = false;
     setContent(null);
     setError(null);
-    const url = `${BACKEND_URL}/api/media/${encodeURIComponent(rid)}/${encodeURIComponent(file.filename)}`;
+    const url = getMediaOriginalUrl(rid, file.filename);
     fetch(url)
       .then(async (res) => {
         if (!res.ok) throw new Error(`status ${res.status}`);

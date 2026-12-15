@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { FileText } from 'lucide-react';
 import type { UploadedFileInfo } from '@/types';
-import { BACKEND_URL } from '@/shared/utils/backend-url';
+import { getMediaOriginalUrl } from '@/features/files/utils/media-url';
 import MarkdownViewer from '@/shared/components/MarkdownViewer';
 import EmptyState from '@/shared/components/EmptyState';
 import s from './MarkdownFullscreen.module.scss';
@@ -44,7 +44,7 @@ const MarkdownFullscreen: React.FC<MarkdownFullscreenProps> = ({
     let cancelled = false;
     setContent(null);
     setError(null);
-    const url = `${BACKEND_URL}/api/media/${encodeURIComponent(rid)}/${encodeURIComponent(selectedFile.filename)}`;
+    const url = getMediaOriginalUrl(rid, selectedFile.filename);
     fetch(url)
       .then(async (res) => {
         if (!res.ok) throw new Error(`status ${res.status}`);

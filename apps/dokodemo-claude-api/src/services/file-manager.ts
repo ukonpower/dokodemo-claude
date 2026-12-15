@@ -16,6 +16,9 @@ interface FileMetadata {
 
 const UPLOADS_ROOT_DIR = 'uploads';
 
+// 一覧用サムネイルのキャッシュ置き場（uploads/<rid>/.thumbs/<filename>/）。
+// 先頭 `.` のファイル名は sanitizeFilename で除去されるためアップロードと衝突しない
+const THUMBNAILS_DIR = '.thumbs';
 
 class FileManager {
   private projectRoot: string;
@@ -47,6 +50,32 @@ class FileManager {
     } catch {
       await fs.mkdir(dirPath, { recursive: true });
     }
+  }
+
+  /**
+   * ファイル 1 つ分のサムネイルキャッシュディレクトリ。
+   * 元ファイルの削除時にディレクトリごと消す
+   */
+  getThumbnailCacheDir(rid: string, filename: string): string {
+    return path.join(
+      this.getRepositoryUploadsPath(rid),
+      THUMBNAILS_DIR,
+      path.basename(filename)
+    );
+  }
+
+  private async removeThumbnailCache(
+    rid: string,
+    filename: string
+  ): Promise<void> {
+    await fs
+      .rm(this.getThumbnailCacheDir(rid, filename), {
+        recursive: true,
+        force: true,
+      })
+      .catch((error) => {
+        console.error('サムネイルキャッシュの削除エラー:', filename, error);
+      });
   }
 
   private getMetadataPath(rid: string): string {
@@ -331,6 +360,7 @@ class FileManager {
       await fs.access(filePath);
       await fs.unlink(filePath);
       await this.deleteFileMetadata(rid, sanitizedFilename);
+      await this.removeThumbnailCache(rid, sanitizedFilename);
       return {
         success: true,
         message: 'ファイルを削除しました',
@@ -388,6 +418,7 @@ class FileManager {
     for (const file of targets) {
       try {
         await fs.unlink(path.join(dirPath, file.filename));
+        await this.removeThumbnailCache(rid, file.filename);
         delete metadata[file.filename];
         deletedCount++;
         freedBytes += file.size;
