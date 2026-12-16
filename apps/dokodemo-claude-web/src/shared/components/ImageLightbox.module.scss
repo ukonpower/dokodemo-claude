@@ -1,3 +1,20 @@
+// 指で押す前提の 44px を基準にし、マウス操作の広い画面だけ控えめな大きさにする
+$touch-target: 44px;
+
+@mixin mouse-up {
+  @media (min-width: $breakpoint-sm) and (pointer: fine) {
+    @content;
+  }
+}
+
+// 横向きのスマホなど、高さが足りない画面
+@mixin short-screen {
+  @media (max-height: 480px) {
+    @content;
+  }
+}
+
+// 高さは vh で計算せず inset: 0 に任せる（アドレスバーの伸縮に追従する）
 .backdrop {
   position: fixed;
   inset: 0;
@@ -5,6 +22,10 @@
   background-color: rgba(black, 0.9);
   display: flex;
   flex-direction: column;
+  padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0)
+    env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+  // ピンチやドラッグでページ側のズーム・スクロールを動かさない
+  touch-action: none;
 }
 
 // === ヘッダー ===
@@ -12,8 +33,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: $space-md $space-lg;
+  flex-shrink: 0;
+  padding: $space-xs $space-md;
   background: linear-gradient(180deg, rgba(black, 0.75) 0%, rgba(black, 0) 100%);
+
+  @include mouse-up {
+    padding: $space-md $space-lg;
+  }
+
+  @include short-screen {
+    padding-top: $space-3xs;
+    padding-bottom: $space-3xs;
+  }
 }
 
 .headerLeft {
@@ -35,8 +66,8 @@
 
 .closeButton {
   @include flex-center;
-  width: 36px;
-  height: 36px;
+  width: $touch-target;
+  height: $touch-target;
   color: $dark-text-primary;
   border-radius: $radius-full;
   background-color: rgba(white, 0.1);
@@ -44,6 +75,11 @@
   cursor: pointer;
   transition: background-color $transition-fast $transition-easing,
     transform $transition-fast $transition-easing;
+
+  @include mouse-up {
+    width: 36px;
+    height: 36px;
+  }
 
   &:hover {
     background-color: rgba(white, 0.22);
@@ -57,16 +93,36 @@
 // === メインコンテンツ ===
 .mainContent {
   flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   overflow: hidden;
+  user-select: none;
+}
+
+.mainContentZoomed {
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  // 狭い画面では前後ボタンが画像に重なるため、拡大して見ている間は隠す
+  @include sm-down {
+    .navButton {
+      visibility: hidden;
+    }
+  }
 }
 
 .navButton {
   position: absolute;
   z-index: 10;
+  @include flex-center;
+  min-width: $touch-target;
+  min-height: $touch-target;
   padding: $space-sm;
   color: $dark-text-primary;
   background-color: rgba(black, 0.5);
@@ -112,11 +168,10 @@
   }
 }
 
-.imageWrapper {
-  max-width: 100%;
-  max-height: 100%;
-  padding: 0 $space-3xl;
-  transition: transform $transition-fast $transition-easing;
+.mediaFrame {
+  @include flex-center;
+  position: absolute;
+  inset: 0;
 
   @include sm-up {
     /* stylelint-disable-next-line declaration-property-value-disallowed-list -- ライトボックスの左右クリアランス（スケール外のレイアウト級余白） */
@@ -124,20 +179,23 @@
   }
 }
 
+// transform は useMediaGestures が直接書き込む
 .mediaContent {
   max-width: 100%;
-  max-height: calc(100vh - 200px);
+  max-height: 100%;
   object-fit: contain;
-
-  @include sm-up {
-    max-height: calc(100vh - 240px);
-  }
 }
 
 // === メタデータパネル ===
 .metaPanel {
+  flex-shrink: 0;
   padding: $space-sm $space-lg;
   background-color: rgba(black, 0.5);
+  // 長い説明文で画像が潰れないようにし、あふれた分は中でスクロールさせる
+  max-height: 25%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .metaTitle {
@@ -180,17 +238,38 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: $space-sm;
-  padding: $space-md $space-lg;
+  flex-shrink: 0;
+  gap: $space-md;
+  padding: $space-sm $space-md;
   background: linear-gradient(0deg, rgba(black, 0.65) 0%, rgba(black, 0) 100%);
+
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  @include mouse-up {
+    gap: $space-sm;
+    padding: $space-md $space-lg;
+
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+
+  @include short-screen {
+    padding-top: $space-3xs;
+    padding-bottom: $space-3xs;
+  }
 }
 
 .copyPathButton {
   display: inline-flex;
   align-items: center;
   gap: $space-xs;
-  height: 34px;
-  padding: 0 $space-md;
+  height: $touch-target;
+  padding: 0 $space-lg;
   font-size: $font-size-sm;
   font-weight: $font-weight-medium;
   letter-spacing: 0.01em;
@@ -199,6 +278,11 @@
   transition: background-color $transition-fast $transition-easing,
     color $transition-fast $transition-easing,
     transform $transition-fast $transition-easing;
+
+  @include mouse-up {
+    height: 34px;
+    padding: 0 $space-md;
+  }
 
   &:active {
     transform: scale(0.97);
@@ -222,8 +306,8 @@
 
 .downloadButton {
   @include flex-center;
-  width: 34px;
-  height: 34px;
+  width: $touch-target;
+  height: $touch-target;
   border-radius: $radius-full;
   color: rgba(white, 0.85);
   background-color: rgba(white, 0.1);
@@ -232,6 +316,11 @@
   transition: background-color $transition-fast $transition-easing,
     color $transition-fast $transition-easing,
     transform $transition-fast $transition-easing;
+
+  @include mouse-up {
+    width: 34px;
+    height: 34px;
+  }
 
   &:hover {
     background-color: rgba(white, 0.22);
@@ -245,8 +334,8 @@
 
 .deleteFileButton {
   @include flex-center;
-  width: 34px;
-  height: 34px;
+  width: $touch-target;
+  height: $touch-target;
   border-radius: $radius-full;
   color: rgba(white, 0.7);
   background-color: rgba(white, 0.06);
@@ -255,6 +344,11 @@
   transition: background-color $transition-fast $transition-easing,
     color $transition-fast $transition-easing,
     transform $transition-fast $transition-easing;
+
+  @include mouse-up {
+    width: 34px;
+    height: 34px;
+  }
 
   &:hover {
     background-color: rgba($color-error, 0.18);
