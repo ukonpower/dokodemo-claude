@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import {
   X,
   ChevronLeft,
@@ -9,6 +9,7 @@ import {
   Download,
   Pencil,
 } from 'lucide-react';
+import { useMediaGestures } from '@/shared/hooks/useMediaGestures';
 import { useOverlayClose } from '@/shared/hooks/useOverlayClose';
 import s from './ImageLightbox.module.scss';
 
@@ -47,11 +48,6 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({
   onAnnotate,
   copiedPath,
 }) => {
-  const [touchStart, setTouchStart] = useState<number | null>(null);
-  const [touchEnd, setTouchEnd] = useState<number | null>(null);
-  const [swipeOffset, setSwipeOffset] = useState(0);
-  const containerRef = useRef<HTMLDivElement>(null);
-
   const currentItem = items[currentIndex];
 
   const goToPrevious = useCallback(() => {
@@ -98,48 +94,6 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({
     };
   }, [isOpen]);
 
-  const minSwipeDistance = 50;
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    setTouchEnd(null);
-    setTouchStart(e.targetTouches[0].clientX);
-  };
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    const currentX = e.targetTouches[0].clientX;
-    setTouchEnd(currentX);
-
-    if (touchStart !== null) {
-      const offset = currentX - touchStart;
-      if (
-        (currentIndex === 0 && offset > 0) ||
-        (currentIndex === items.length - 1 && offset < 0)
-      ) {
-        setSwipeOffset(offset * 0.3);
-      } else {
-        setSwipeOffset(offset);
-      }
-    }
-  };
-
-  const handleTouchEnd = () => {
-    setSwipeOffset(0);
-    if (!touchStart || !touchEnd) return;
-
-    const distance = touchStart - touchEnd;
-    const isLeftSwipe = distance > minSwipeDistance;
-    const isRightSwipe = distance < -minSwipeDistance;
-
-    if (isLeftSwipe) {
-      goToNext();
-    } else if (isRightSwipe) {
-      goToPrevious();
-    }
-
-    setTouchStart(null);
-    setTouchEnd(null);
-  };
-
   const handleDownload = useCallback(async () => {
     if (!currentItem) return;
     try {
@@ -177,13 +131,28 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({
   ]);
 
   const overlayProps = useOverlayClose(onClose);
+  const {
+    stageRef,
+    mediaRef,
+    isZoomed,
+    overlayGestureProps,
+    stageGestureProps,
+  } = useMediaGestures({
+    isOpen,
+    itemId: currentItem?.id,
+    zoomable: currentItem?.type !== 'video',
+    canGoPrevious: currentIndex > 0,
+    canGoNext: currentIndex < items.length - 1,
+    onPrevious: goToPrevious,
+    onNext: goToNext,
+  });
 
   if (!isOpen || !currentItem) return null;
 
   return (
     <div
-      ref={containerRef}
       {...overlayProps}
+      {...overlayGestureProps}
       className={s.backdrop}
     >
       {/* ヘッダー */}
@@ -205,10 +174,9 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({
 
       {/* メインコンテンツ */}
       <div
-        className={s.mainContent}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
+        ref={stageRef}
+        {...stageGestureProps}
+        className={`${s.mainContent} ${isZoomed ? s.mainContentZoomed : ''}`}
       >
         {currentIndex > 0 && (
           <button
@@ -220,14 +188,13 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({
           </button>
         )}
 
-        <div
-          className={s.imageWrapper}
-          style={{
-            transform: `translateX(${swipeOffset}px)`,
-          }}
-        >
+        <div className={s.mediaFrame}>
           {currentItem.type === 'video' ? (
             <video
+              key={currentItem.id}
+              ref={(el) => {
+                mediaRef.current = el;
+              }}
               src={currentItem.imageUrl}
               controls
               autoPlay
@@ -237,6 +204,10 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({
             />
           ) : (
             <img
+              key={currentItem.id}
+              ref={(el) => {
+                mediaRef.current = el;
+              }}
               src={currentItem.imageUrl}
               alt={currentItem.title || currentItem.filename}
               className={s.mediaContent}

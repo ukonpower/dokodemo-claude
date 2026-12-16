@@ -5,6 +5,8 @@
   background-color: rgba(black, 0.9);
   display: flex;
   flex-direction: column;
+  // ピンチやドラッグでページ側のズーム・スクロールを動かさない
+  touch-action: none;
 }
 
 // === ヘッダー ===
@@ -57,11 +59,28 @@
 // === メインコンテンツ ===
 .mainContent {
   flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
   overflow: hidden;
+  user-select: none;
+}
+
+.mainContentZoomed {
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  // 狭い画面では前後ボタンが画像に重なるため、拡大して見ている間は隠す
+  @include sm-down {
+    .navButton {
+      visibility: hidden;
+    }
+  }
 }
 
 .navButton {
@@ -112,11 +131,10 @@
   }
 }
 
-.imageWrapper {
-  max-width: 100%;
-  max-height: 100%;
-  padding: 0 $space-3xl;
-  transition: transform $transition-fast $transition-easing;
+.mediaFrame {
+  @include flex-center;
+  position: absolute;
+  inset: 0;
 
   @include sm-up {
     /* stylelint-disable-next-line declaration-property-value-disallowed-list -- ライトボックスの左右クリアランス（スケール外のレイアウト級余白） */
@@ -124,14 +142,11 @@
   }
 }
 
+// transform は useMediaGestures が直接書き込む
 .mediaContent {
   max-width: 100%;
-  max-height: calc(100vh - 200px);
+  max-height: 100%;
   object-fit: contain;
-
-  @include sm-up {
-    max-height: calc(100vh - 240px);
-  }
 }
 
 // === メタデータパネル ===
