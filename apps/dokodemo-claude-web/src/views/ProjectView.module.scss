@@ -380,8 +380,9 @@
   flex-direction: column;
   gap: $space-md;
 
+  // 幅は CLI との境目のスプリッタで変えられる（ProjectView が --side-col-width に px を入れる）
   @include lg-up {
-    width: 340px;
+    width: var(--side-col-width, 340px);
   }
 }
 
@@ -393,10 +394,11 @@
   }
 }
 
-// 右列が開いているときの CLI と右列の境目。上下いっぱいの細線の縦中央に取っ手を重ね、
-// 取っ手が何を開け閉めするのかを位置で示す。
+// 右列が開いているときの CLI と右列の境目。境目全体がスプリッタで、ドラッグで右列の幅を変える。
+// 上下いっぱいの細線の縦中央に取っ手を重ね、取っ手が何を開け閉めするのかを位置で示す。
+// 取っ手の上はクリック（畳む）、それ以外の帯はドラッグ（幅変更）と操作を分けている。
 // 幅は取っ手（14px）が収まる最小限に留め、従来の列間（$space-sm）からの CLI 幅の減りを抑える。
-// 折りたたみは PC（lg 以上）だけの機能なので、それ未満では出さない。
+// 折りたたみ・幅変更は PC（lg 以上）だけの機能なので、それ未満では出さない。
 .sideColBoundary {
   display: none;
 
@@ -407,6 +409,23 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    cursor: col-resize;
+    // タッチでのドラッグをスクロールに取られないようにする
+    touch-action: none;
+  }
+
+  &:focus-visible {
+    outline: 1px solid $focus-ring-input;
+    outline-offset: -1px;
+    border-radius: $radius-sm;
+  }
+
+  // ホバー・ドラッグ中は区切り線をアクセント色で太らせ、掴めることを示す
+  &:hover::before,
+  &:focus-visible::before,
+  &.sideColBoundaryDragging::before {
+    width: 3px;
+    background-color: $accent;
   }
 
   // 列の区切りを示す線。取っ手の背面に通すため疑似要素で描く
@@ -417,8 +436,26 @@
     bottom: 0;
     left: 50%;
     width: 1px;
+    transform: translateX(-50%);
     background-color: $dark-border-light;
+    transition: background-color $transition-fast $transition-easing;
   }
+}
+
+// ドラッグ中の状態（区切り線の強調は .sideColBoundary 側で定義）
+.sideColBoundaryDragging {
+  cursor: col-resize;
+}
+
+// スプリッタのドラッグ中だけ全面に被せるオーバーレイ。xterm・iframe・テキストに
+// ポインタを渡さず、カーソルを col-resize に固定する。透明なので見た目は変わらない。
+.resizeOverlay {
+  position: fixed;
+  inset: 0;
+  // 全画面 CLI（100）・トースト（200）より上
+  z-index: 300;
+  cursor: col-resize;
+  touch-action: none;
 }
 
 // 境目の取っ手（押すと右列を畳む）
