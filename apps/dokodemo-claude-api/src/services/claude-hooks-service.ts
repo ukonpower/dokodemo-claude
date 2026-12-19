@@ -65,6 +65,7 @@ class AiHooksService {
     notificationPermission: HookMatcher;
     userPromptSubmit: HookMatcher;
     preToolUseAskUserQuestion: HookMatcher;
+    postToolUseRead: HookMatcher;
   } {
     const hookUrl = this.getHookUrl(provider);
     const createHookCommand = (event: string): string => {
@@ -72,6 +73,10 @@ class AiHooksService {
       // （他イベントでは null になるだけ）。tool_input / message は Web Push 通知の本文に使う
       return `jq -nc --arg event "${event}" --arg cwd "$PWD" 'first(inputs) | {event: $event, transcript_path: .transcript_path, session_id: .session_id, cwd: $cwd, prompt: .prompt, tool_input: .tool_input, message: .message}' | curl -k --connect-timeout 1 --max-time 3 -X POST ${hookUrl} -H 'Content-Type: application/json' -d @- || true`;
     };
+
+    // Read で画像を開いたときだけ送る（画像以外の Read ごとに curl を走らせない）。
+    // jq の select で外れると本文が空になるので、そのときは送らない
+    const imageReadCommand = `body=$(jq -nc --arg event "ImageRead" --arg cwd "$PWD" 'first(inputs) | select((.tool_input.file_path // "") | test("[.](png|jpe?g|gif|webp)$"; "i")) | {event: $event, session_id: .session_id, cwd: $cwd, tool_input: .tool_input}'); [ -n "$body" ] && printf '%s' "$body" | curl -sk -o /dev/null --connect-timeout 1 --max-time 3 -X POST ${hookUrl} -H 'Content-Type: application/json' -d @- ; true`;
 
     return {
       stop: {
@@ -87,6 +92,10 @@ class AiHooksService {
       preToolUseAskUserQuestion: {
         matcher: 'AskUserQuestion',
         hooks: [{ type: 'command', command: createHookCommand('AskUserQuestion') }],
+      },
+      postToolUseRead: {
+        matcher: 'Read',
+        hooks: [{ type: 'command', command: imageReadCommand }],
       },
     };
   }
@@ -204,6 +213,9 @@ class AiHooksService {
       const preToolUseMatchers = settings.hooks['PreToolUse'];
       if (preToolUseMatchers?.some((m) => this.isDokodemoHook(m, provider))) return true;
 
+      const postToolUseMatchers = settings.hooks['PostToolUse'];
+      if (postToolUseMatchers?.some((m) => this.isDokodemoHook(m, provider))) return true;
+
       return false;
     }
 
@@ -241,6 +253,11 @@ class AiHooksService {
       settings.hooks['PreToolUse'] = settings.hooks['PreToolUse'].filter((m) => !this.isDokodemoHook(m, provider));
       settings.hooks['PreToolUse'].push(newHooks.preToolUseAskUserQuestion);
 
+      // PostToolUse (Read: 開いた画像を受信へ載せる)
+      if (!settings.hooks['PostToolUse']) settings.hooks['PostToolUse'] = [];
+      settings.hooks['PostToolUse'] = settings.hooks['PostToolUse'].filter((m) => !this.isDokodemoHook(m, provider));
+      settings.hooks['PostToolUse'].push(newHooks.postToolUseRead);
+
       // SubagentStop cleanup
       if (settings.hooks['SubagentStop']) {
         settings.hooks['SubagentStop'] = settings.hooks['SubagentStop'].filter((m) => !this.isDokodemoHook(m, provider));
@@ -268,7 +285,7 @@ class AiHooksService {
       const settings = await this.loadClaudeSettings();
       if (!settings.hooks) return;
 
-      for (const eventName of ['Stop', 'Notification', 'SubagentStop', 'UserPromptSubmit', 'PreToolUse']) {
+      for (const eventName of ['Stop', 'Notification', 'SubagentStop', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse']) {
         if (settings.hooks[eventName]) {
           settings.hooks[eventName] = settings.hooks[eventName].filter((m) => !this.isDokodemoHook(m, provider));
           if (settings.hooks[eventName].length === 0) delete settings.hooks[eventName];

@@ -1,21 +1,22 @@
 ---
 name: dokodemo-ui-capture
-description: This skill should be used when the user asks to "dokodemo-ui-capture", "実装した画面のスクショを送って", "実装内容をスクショで確認させて", "UIをスクショでdokodemo-claudeに送って", "画面を撮ってプレビューに登録して", "スクショで動作確認させて", "capture implemented UI screenshots", "send UI screenshots to dokodemo-claude", or when Claude Code finishes implementing UI changes in a worktree and should provide visual evidence without the user running the dev server — by starting the dev server, capturing the changed screens with agent-browser, uploading them via preview_upload, and stopping the server. Do NOT use when the image file already exists (use dokodemo-preview instead).
+description: This skill should be used when the user asks to "dokodemo-ui-capture", "実装した画面のスクショを送って", "実装内容をスクショで確認させて", "UIをスクショでdokodemo-claudeに送って", "画面を撮ってプレビューに登録して", "スクショで動作確認させて", "capture implemented UI screenshots", "send UI screenshots to dokodemo-claude", or when Claude Code finishes implementing UI changes in a worktree and should provide visual evidence without the user running the dev server — by starting the dev server, capturing the changed screens with agent-browser, opening them with Read (images Claude reads are sent to the 受信 panel automatically by a dokodemo-claude hook), and stopping the server. Do NOT use when the image file already exists (just Read it).
 ---
 
 # dokodemo-ui-capture
 
 ワークツリーで実装した UI を、ユーザーが自分で `npm run dev` しなくても確認できるようにする。
-「dev サーバ起動 → agent-browser で実装箇所を撮影 → `preview_upload` で Web UI へ送信 → サーバ停止」までを一気通貫で行う。
+「dev サーバ起動 → agent-browser で実装箇所を撮影 → Read で確認（＝Web UI の受信へ自動で載る） → サーバ停止」までを一気通貫で行う。
 
-既存画像を送るだけなら `dokodemo-preview` スキルを使うこと。このスキルは「起動して撮る」ところからやる場合専用。
+Read で開いた画像（png / jpg / gif / webp）は dokodemo-claude の hook が自動で受信へ載せる。`preview_upload` は呼ばない（呼ぶと同じ画像が二重に並ぶ）。
+既存画像を見せるだけなら、その画像を Read すればよい。このスキルは「起動して撮る」ところからやる場合専用。
 
 ## Critical
 
 - **後始末必須**: このスキルが起動した dev サーバとブラウザセッションは、撮影の成否に関わらず必ず停止・クローズする。逆に、**元から動いていたサーバは再利用し、絶対に止めない**。
 - **ポートは明示指定**: 他ワークツリーの dev サーバと衝突しうる。起動前に `lsof -i :ポート` で空きを確認し、env やフラグでポートを明示して起動する。
 - **撮るのは「今回の実装で変わった画面・状態」**: トップページ 1 枚で済ませない。モーダルを開く・タブを切り替える等、変更が写る状態まで操作してから撮る。
-- **送る前に画像を確認**: 撮影した画像を Read で開き、真っ白・エラー画面・変更箇所が写っていない画像をそのまま送らない。
+- **撮れた画像を確認**: 撮影した画像を Read で開き、真っ白・エラー画面・変更箇所が写っていなければ撮り直す（Read した画像はすべて受信に載るので、撮り直した方が最新として並ぶ）。
 
 ## Instructions
 
@@ -43,15 +44,10 @@ agent-browser スキルを使い、計画した画面・状態を撮影する：
 3. スクリーンショットを scratchpad ディレクトリに絶対パスで保存する
 4. 保存した画像を Read で開き、変更箇所が写っていることを確認する。写っていなければ操作をやり直す
 
-### Step 4: preview_upload で送信する
+### Step 4: 受信に載ったことを前提に報告の準備をする
 
-`mcp__plugin_dokodemo-claude-tools_api__repository_id` に**ワークツリーの絶対パス**を渡して `rid` を取得し、
-各画像を `mcp__plugin_dokodemo-claude-tools_api__preview_upload` でアップロードする：
-
-- `title`: 何の実装か（例: 「設定モーダルのダークモード対応」）
-- `description`: どの画面・どの状態・どの viewport か（例: 「設定モーダルを開いた状態 / モバイル 390x844」）
-
-引数の詳細やエラー時の対応は `dokodemo-preview` スキルを参照。
+Step 3 で Read した画像は、その時点で Web UI の受信へ自動で載っている。`preview_upload` は呼ばない。
+ファイル名で区別できるよう、保存時のファイル名に画面・状態・viewport を入れておく（例: `settings-modal-dark-390x844.png`）。
 
 ### Step 5: 後始末する
 
@@ -73,7 +69,7 @@ Actions:
 1. 直前の実装で変わった画面（例: 設定モーダル）と状態を列挙
 2. 空きポートで dev サーバをバックグラウンド起動し、応答をポーリングで待つ
 3. agent-browser でモーダルを開いた状態をモバイル・デスクトップ両 viewport で撮影
-4. `repository_id` → `preview_upload` で title/description 付きで送信
+4. 撮った画像を Read で確認（受信へ自動で載る）
 5. dev サーバを停止し、ポート解放を確認して報告
 
 Result: ユーザーは Web UI のファイルタブで実装結果を画像で確認できる
@@ -95,10 +91,10 @@ Result: ユーザーは Web UI のファイルタブで実装結果を画像で�
 **Cause:** 他ワークツリーの dev サーバや前回の消し忘れプロセスが掴んでいる
 **Solution:** 別の空きポートを明示して起動する。自分の消し忘れなら kill してから再起動する
 
-### アップロードが失敗する
+### Read した画像が受信に出ない
 
-**Cause:** dokodemo-claude-api が起動していない、または rid が取れていない
-**Solution:** `dokodemo-preview` スキルのエラーハンドリング手順に従う。rid はワークツリーの絶対パスで `repository_id` を呼んで取得する
+**Cause:** dokodemo-claude の hook（PostToolUse / Read）が `~/.claude/settings.json` に入っていない、git が追跡している画像を読んだ、または dokodemo-claude-api が起動していない
+**Solution:** 設定画面から hooks を追加し直す。スクショは git 管理外（scratchpad 等）に保存する
 
 ### HTTPS の証明書エラーでページが開けない
 

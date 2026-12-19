@@ -31,7 +31,7 @@ class FileManager {
     this.projectRoot = root;
   }
 
-  private getUploadsRootPath(): string {
+  getUploadsRootPath(): string {
     return path.join(this.projectRoot, UPLOADS_ROOT_DIR);
   }
 

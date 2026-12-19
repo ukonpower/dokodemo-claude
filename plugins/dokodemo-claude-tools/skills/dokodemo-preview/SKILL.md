@@ -1,12 +1,15 @@
 ---
 name: dokodemo-preview
-description: This skill should be used when the user asks to "dokodemo-preview", "preview with dokodemo", "dokodemo-claudeでプレビュー", "dokodemoclaudeでプレビュー", "upload image to dokodemo-claude", "register screenshot", "send image to web interface", "dokodemo-previewでプレビュー", "プレビューしたい", "画像をdokodemo-claudeに登録", "スクリーンショットをアップロード", "画像を送信", or when Claude Code needs to share generated images (test screenshots, diagrams, etc.) with the user through the dokodemo-claude web interface.
+description: This skill should be used when the user asks to "dokodemo-preview", "preview with dokodemo", "dokodemo-claudeでプレビュー", "dokodemoclaudeでプレビュー", "upload image to dokodemo-claude", "register screenshot", "send image to web interface", "dokodemo-previewでプレビュー", "プレビューしたい", "画像をdokodemo-claudeに登録", "スクリーンショットをアップロード", "画像を送信". Use it only when the user explicitly asks for it. Images Claude opens with the Read tool are already sent to the 受信 panel automatically by a dokodemo-claude hook, so do not use this skill on your own to share screenshots.
 ---
 
 # dokodemo-preview
 
 dokodemo-claude のプレビュー領域に画像 / 動画 / その他ファイルをアップロードする。
 アップロードした瞬間に Web UI のアコーディオン（ファイルタブ）へリアルタイム反映される。
+
+ユーザーに頼まれたときだけ使う。Read で開いた画像（png / jpg / gif / webp）は dokodemo-claude の
+hook が自動で受信へ載せるので、スクショを見せるためだけにこのスキルを使う必要はない。
 
 操作は **`dokodemo-claude-tools` プラグインの MCP サーバ `api` が提供するツール**で行う
 （curl は使わない）。ツールのフル名は `mcp__plugin_dokodemo-claude-tools_api__<ツール名>`。
