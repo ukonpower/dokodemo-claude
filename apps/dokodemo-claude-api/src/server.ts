@@ -26,6 +26,7 @@ import type { Server as HttpServer } from 'http';
 import type { Server as HttpsServer } from 'https';
 
 import type {
+  AiInstance,
   AiProvider,
   AiOutputLine,
   GitRepository,
@@ -66,6 +67,7 @@ import {
   initRepositoryIdManager,
 } from './services/repository-id-manager.js';
 import { fileManager } from './services/file-manager.js';
+import { uploadReadImage } from './services/read-image-auto-preview.js';
 import { registerFileRoutes } from './handlers/file-upload-handlers.js';
 import { PersistenceService } from './services/persistence-service.js';
 import { getCertificates } from './services/cert-service.js';
@@ -464,6 +466,78 @@ async function sendHookNotification(params: {
   await wpService.sendNotification({ title, body, url, eventType: event });
 }
 
+/**
+ * hook の送り元を解決する。session_id で引けなければ cwd からリポジトリルートを探し、
+ * そのプライマリインスタンスを（同じ provider なら）当てる。管理外のパスなら repositoryPath は null
+ */
+async function resolveHookSource(
+  hookProvider: AiProvider,
+  sessionId: string | undefined,
+  workingDir: string | undefined
+): Promise<{
+  instance: AiInstance | undefined;
+  isDirectInstance: boolean;
+  repositoryPath: string | null;
+}> {
+  let instance = sessionId
+    ? processManager.aiSessionManager.getInstanceBySessionId(sessionId)
+    : undefined;
+  // session_id で厳密に特定できたか（cwd フォールバックと区別する）
+  const isDirectInstance = instance !== undefined;
+  let repositoryPath: string | null = instance?.repositoryPath ?? null;
+
+  // フォールバック: cwd からリポジトリルートを探索（インスタンス特定不可の hook）
+  if (!repositoryPath && workingDir) {
+    repositoryPath = await findRepositoryRoot(workingDir);
+
+    // 解決できた場合はプライマリインスタンスを引っ張ってフォールバック扱い
+    if (repositoryPath) {
+      const primary = processManager.aiSessionManager.getPrimaryInstance(repositoryPath);
+      if (primary && primary.provider === hookProvider) {
+        instance = primary;
+      }
+    }
+  }
+
+  if (
+    repositoryPath &&
+    !repositoryPath.startsWith(REPOS_DIR) &&
+    !repositoryPath.startsWith(WORKTREES_DIR)
+  ) {
+    repositoryPath = null;
+  }
+
+  return { instance, isDirectInstance, repositoryPath };
+}
+
+/** AI が Read で開いた画像を、そのリポジトリの受信へ載せる（PostToolUse(Read) hook） */
+async function handleImageReadHook(
+  hookProvider: AiProvider,
+  body: { session_id?: string; cwd?: string; tool_input?: unknown }
+): Promise<void> {
+  const toolInput = body.tool_input as { file_path?: unknown } | undefined;
+  const filePath = toolInput?.file_path;
+  if (typeof filePath !== 'string') {
+    hookStats.ignored++;
+    return;
+  }
+
+  const { repositoryPath } = await resolveHookSource(hookProvider, body.session_id, body.cwd);
+  const rid = repositoryPath ? repositoryIdManager.tryGetId(repositoryPath) : undefined;
+  if (!rid) {
+    hookStats.ignored++;
+    return;
+  }
+
+  const uploaded = await uploadReadImage(io, rid, filePath);
+  if (uploaded) {
+    hookStats.processed++;
+    hookStats.lastProcessed = new Date();
+  } else {
+    hookStats.ignored++;
+  }
+}
+
 // 人の入力待ちになる hook イベント
 const AI_WAITING_EVENTS = ['AskUserQuestion', 'PlanApprovalWaiting', 'PermissionRequest'];
 
@@ -488,6 +562,11 @@ async function handleAiHookEvent(
 
     if (!event || typeof event !== 'string') return;
 
+    if (event === 'ImageRead') {
+      await handleImageReadHook(hookProvider, body);
+      return;
+    }
+
     const supportedEvents = ['Stop', 'UserPromptSubmit', 'AskUserQuestion', 'PlanApprovalWaiting', 'PermissionRequest'];
     if (!supportedEvents.includes(event)) {
       hookStats.ignored++;
@@ -495,32 +574,12 @@ async function handleAiHookEvent(
     }
 
     // session_id から instance / repositoryPath を解決
-    let instance = session_id
-      ? processManager.aiSessionManager.getInstanceBySessionId(session_id)
-      : undefined;
-    // session_id で厳密に特定できたか（cwd フォールバックと区別する）
-    const isDirectInstance = instance !== undefined;
-    let repositoryPath: string | null = instance?.repositoryPath ?? null;
-
-    // フォールバック: cwd からリポジトリルートを探索（インスタンス特定不可の hook）
+    const { instance, isDirectInstance, repositoryPath } = await resolveHookSource(
+      hookProvider,
+      session_id,
+      cwd || (metadata?.cwd as string | undefined)
+    );
     if (!repositoryPath) {
-      const workingDir = cwd || (metadata?.cwd as string | undefined);
-      if (!workingDir) {
-        hookStats.ignored++;
-        return;
-      }
-      repositoryPath = await findRepositoryRoot(workingDir);
-
-      // 解決できた場合はプライマリインスタンスを引っ張ってフォールバック扱い
-      if (repositoryPath) {
-        const primary = processManager.aiSessionManager.getPrimaryInstance(repositoryPath);
-        if (primary && primary.provider === hookProvider) {
-          instance = primary;
-        }
-      }
-    }
-
-    if (!repositoryPath || (!repositoryPath.startsWith(REPOS_DIR) && !repositoryPath.startsWith(WORKTREES_DIR))) {
       hookStats.ignored++;
       return;
     }
