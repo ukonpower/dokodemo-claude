@@ -141,7 +141,7 @@ const TOOL_DEFS = [
           type: 'array',
           items: { type: 'string' },
           description:
-            '送信先 wtid の配列。省略時は全ワークツリー。値は worktree_list の rid を逐語コピーする' +
+            '送信先 wtid の配列。省略時は全ワークツリー、空配列なら誰にも送らない。値は worktree_list の rid を逐語コピーする' +
             '（手で組むと unmatchedTargets に入り黙って外れる）。',
         },
         includeMain: {
@@ -209,7 +209,8 @@ const TOOL_DEFS = [
   {
     name: 'terminal_output',
     description:
-      'ターミナルの出力を取得する。strip:true（既定）で ANSI エスケープを除去した読みやすい文字列を返す。',
+      'ターミナルの出力を取得する。strip:true（既定）で ANSI エスケープを除去した読みやすい文字列を返す。' +
+      '存在しない terminalId はエラーになる。',
     inputSchema: {
       type: 'object',
       properties: {

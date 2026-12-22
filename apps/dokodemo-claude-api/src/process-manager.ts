@@ -493,6 +493,10 @@ export class ProcessManager extends EventEmitter {
     return this.terminalManager.getAllTerminals();
   }
 
+  getTerminal(terminalId: string): ActiveTerminal | undefined {
+    return this.terminalManager.getTerminal(terminalId);
+  }
+
   getTerminalOutputHistory(terminalId: string): TerminalOutputLine[] {
     return this.terminalManager.getTerminalOutputHistory(terminalId);
   }
