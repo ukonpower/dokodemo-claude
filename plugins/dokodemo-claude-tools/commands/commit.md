@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(git add:*), Bash(git status:*), Bash(git commit:*)
+allowed-tools: Bash(git add:*), Bash(git restore --staged:*), Bash(git status:*), Bash(git commit:*)
 description: Create a git commit
 ---
 
@@ -10,11 +10,18 @@ description: Create a git commit
 - Current branch: !`git branch --show-current`
 - Recent commits: !`git log --oneline -10`
 
-## Your task
+## ゴール
 
-Based on the above changes:
+今回の変更が 1 つのコミットになり、結果がユーザーに伝わっている。無人の自動コミットからも呼ばれるので、質問で止まらず、自分で判断して最後の報告まで進める。
 
-1. Stage all relevant changes with `git add`
-2. Create a single commit with an appropriate message
+## 守ること
 
-You have the capability to call multiple tools in a single response. You MUST do all of the above in a single message. Do not use any other tools or do anything else. Do not send any other text or messages besides these tool calls.
+- add が成功したのを確かめてから commit する。失敗したらそこで止め、`--no-verify` などで回避しない
+- ステージするのは今回の変更に関係するファイルだけ。会話から見分けられないときは作業ツリーの変更全体を今回の変更とみなし、そのことを報告に添える
+- `.env`、鍵、認証情報など、名前や差分から秘密情報を含みそうなファイルはコミットしない。値の入っていない `.env.example` のような雛形は対象にしてよい。除外するファイルがすでにステージされていたら `git restore --staged` で外す（ファイル自体は変えない）
+- メッセージの言語と書式は、リポジトリの規約と最近のコミットに合わせる
+- コミットする変更がなければ、空のコミットは作らずにその旨を報告して終わる
+
+## 報告
+
+コミット（ハッシュと件名）と、除外したファイルとその理由を短く伝える。失敗したときは、どこで止まったかとエラー内容をそのまま伝える。
