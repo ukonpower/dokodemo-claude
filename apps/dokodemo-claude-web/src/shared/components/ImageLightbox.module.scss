@@ -53,6 +53,44 @@ $touch-target: 44px;
   gap: $space-md;
 }
 
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: $space-sm;
+}
+
+// 縮小版を表示しているときに原寸を別タブで開く
+.originalButton {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-xs;
+  height: $touch-target;
+  padding: 0 $space-md;
+  color: $dark-text-primary;
+  font-size: $font-size-sm;
+  font-weight: $font-weight-medium;
+  text-decoration: none;
+  border-radius: $radius-full;
+  background-color: rgba(white, 0.1);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transition: background-color $transition-fast $transition-easing,
+    transform $transition-fast $transition-easing;
+
+  @include mouse-up {
+    height: 36px;
+    font-size: $font-size-xs;
+  }
+
+  &:hover {
+    background-color: rgba(white, 0.22);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
 .counter {
   color: rgba(white, 0.85);
   font-size: $font-size-sm;

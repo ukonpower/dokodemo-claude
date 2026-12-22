@@ -21,6 +21,7 @@ import * as tus from 'tus-js-client';
 import type { UploadedFileInfo } from '@/types';
 import { BACKEND_URL } from '@/shared/utils/backend-url';
 import {
+  getMediaDisplayUrl,
   getMediaDownloadUrl,
   getMediaOriginalUrl,
   getMediaThumbnailUrl,
@@ -112,7 +113,12 @@ const FileManager = forwardRef<FileManagerHandle, FileManagerProps>(function Fil
     return mediaFiles.map((f) => ({
       id: f.id,
       filename: f.filename,
-      imageUrl: getMediaOriginalUrl(rid, f.filename),
+      // 画像はモバイル回線向けに縮小版を出し、原寸は「オリジナルを表示」で開く
+      imageUrl:
+        f.type === 'image'
+          ? getMediaDisplayUrl(rid, f.filename)
+          : getMediaOriginalUrl(rid, f.filename),
+      originalUrl: getMediaOriginalUrl(rid, f.filename),
       copyPath: f.path,
       type: f.type as 'image' | 'video',
       title: f.title,
@@ -243,7 +249,8 @@ const FileManager = forwardRef<FileManagerHandle, FileManagerProps>(function Fil
     [onDelete]
   );
 
-  // 赤入れ開始時は Lightbox を閉じてお絵かきキャンバスに引き継ぐ
+  // 赤入れ開始時は Lightbox を閉じてお絵かきキャンバスに引き継ぐ。
+  // 表示中の縮小版（読み込み済み）を下絵にして原寸の再取得を避ける
   const handleLightboxAnnotate = useCallback(
     (item: LightboxItem) => {
       setLightboxOpen(false);
