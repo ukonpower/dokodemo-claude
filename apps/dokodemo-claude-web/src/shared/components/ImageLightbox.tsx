@@ -8,6 +8,7 @@ import {
   Trash2,
   Download,
   Pencil,
+  ExternalLink,
 } from 'lucide-react';
 import { useMediaGestures } from '@/shared/hooks/useMediaGestures';
 import { useOverlayClose } from '@/shared/hooks/useOverlayClose';
@@ -16,7 +17,10 @@ import s from './ImageLightbox.module.scss';
 export interface LightboxItem {
   id: string;
   filename: string;
+  /** ライトボックスに表示する URL（画像は縮小版のことがある） */
   imageUrl: string;
+  /** 原寸の URL。imageUrl と異なれば「オリジナルを表示」ボタンを出し、ダウンロードにも使う */
+  originalUrl?: string;
   copyPath: string;
   type?: 'image' | 'video';
   title?: string;
@@ -96,8 +100,9 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({
 
   const handleDownload = useCallback(async () => {
     if (!currentItem) return;
+    const url = currentItem.originalUrl ?? currentItem.imageUrl;
     try {
-      const response = await fetch(currentItem.imageUrl);
+      const response = await fetch(url);
       const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -108,7 +113,7 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({
       document.body.removeChild(link);
       URL.revokeObjectURL(objectUrl);
     } catch {
-      window.open(currentItem.imageUrl, '_blank');
+      window.open(url, '_blank');
     }
   }, [currentItem]);
 
@@ -149,6 +154,11 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({
 
   if (!isOpen || !currentItem) return null;
 
+  const originalUrl =
+    currentItem.originalUrl && currentItem.originalUrl !== currentItem.imageUrl
+      ? currentItem.originalUrl
+      : null;
+
   return (
     <div
       {...overlayProps}
@@ -162,14 +172,29 @@ const ImageLightbox: React.FC<ImageLightboxProps> = ({
             {currentIndex + 1} / {items.length}
           </span>
         </div>
-        <button
-          onClick={onClose}
-          className={s.closeButton}
-          aria-label="閉じる"
-          title="閉じる (Esc)"
-        >
-          <X size={20} strokeWidth={2.25} />
-        </button>
+        <div className={s.headerRight}>
+          {originalUrl && (
+            <a
+              href={originalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={s.originalButton}
+              aria-label="オリジナルを表示"
+              title="オリジナル画像を別タブで表示"
+            >
+              <ExternalLink size={16} strokeWidth={2.25} />
+              <span>オリジナル</span>
+            </a>
+          )}
+          <button
+            onClick={onClose}
+            className={s.closeButton}
+            aria-label="閉じる"
+            title="閉じる (Esc)"
+          >
+            <X size={20} strokeWidth={2.25} />
+          </button>
+        </div>
       </div>
 
       {/* メインコンテンツ */}
