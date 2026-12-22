@@ -1,6 +1,6 @@
 ---
 name: worktree-manage
-description: dokodemo-claude のバックエンド経由で git ワークツリーを作成・一覧・削除し、説明（メモ）を付ける。タスクごとにワークツリーを切り、そのワークツリーの AI へ作業を委譲するところまでを受け持つ。Use when the user asks to create / list / delete a worktree or set its description ("ワークツリーを作って", "ワークツリー一覧", "ワークツリー消して", "ワークツリーにメモを付けて"), asks to split tasks into worktrees and let each run on its own ("タスクごとにワークツリーを作って実装", "ワークツリーを切って対応して", "各タスクを別ワークツリーで自走させて"), or when a prompt arrives prefixed with /dokodemo-claude-tools:worktree-manage (the Worktree button). Use this instead of raw `git worktree` in repositories managed by dokodemo-claude.
+description: dokodemo-claude のバックエンド経由で git ワークツリーを作成・一覧・削除し、説明（メモ）を付ける。タスクごとにワークツリーを切り、そのワークツリーの AI へ作業を委譲するところまでと、全ワークツリーへの同じプロンプトの一斉送信を受け持つ。Use when the user asks to create / list / delete a worktree or set its description ("ワークツリーを作って", "ワークツリー一覧", "ワークツリー消して", "ワークツリーにメモを付けて"), asks to split tasks into worktrees and let each run on its own ("タスクごとにワークツリーを作って実装", "ワークツリーを切って対応して", "各タスクを別ワークツリーで自走させて"), asks to send the same prompt to all or several worktrees ("broadcast a prompt to all worktrees", "broadcast prompt", "全ワークツリーにプロンプト送信", "各ワークツリーに一斉送信", "ワークツリーにまとめて指示"), or when a prompt arrives prefixed with /dokodemo-claude-tools:worktree-manage (the Worktree button). Use this instead of raw `git worktree` in repositories managed by dokodemo-claude.
 ---
 
 # worktree-manage
@@ -27,10 +27,11 @@ Worktree ボタン（入力欄の「Worktree」）から来たプロンプトは
 | 操作 | ツール | 主な引数 |
 |------|--------|----------|
 | rid 取得 | `repository_id` | `path`（対象リポジトリ内の絶対パス） |
-| 一覧 | `worktree_list` | `rid` |
+| 一覧（説明の取得も） | `worktree_list` | `rid` |
 | 作成 | `worktree_create` | `rid`, `branchName`, `baseBranch`, `description`, `useExistingBranch?`, `syncEntries?` |
 | 削除 | `worktree_delete` | `wtid`, `deleteBranch?` |
-| 説明の取得 / 更新 | `worktree_get_memo` / `worktree_set_memo` | `wtid`（更新は `memo` も） |
+| 説明の更新 | `worktree_set_memo` | `wtid`, `memo` |
+| プロンプト送信 | `prompt_broadcast` | `rid`, `provider`, `prompt`, `targets?`, `includeMain?` ほか |
 
 rid / wtid はサーバが決める不透明な値。レスポンスに入っていた文字列をそのまま使う。形式から推測して組み立てると、存在しない ID で 404 になったり、別のワークツリーを操作したりする。作成レスポンスの `worktree.wtid` を控えておけば、説明の更新・委譲・削除はそれで足りる。`rid` は親でもワークツリー内のパスから取ったものでもよい（サーバが親へ正規化する）。
 
@@ -75,14 +76,28 @@ prompt_broadcast({
 
 プロンプトは、委譲先がこの会話を見られない前提で書く。何をするか・なぜか・完了条件と、リポジトリの運用で特に伝えたいこと（コミットや PR のベースなど）を入れる。
 
-`targets` を手で組むと `unmatchedTargets` に入り、黙って送られない。`model` を省くと呼び出し元セッションのモデルを引き継ぐ。ほかの引数（`sendClearBefore` / `isAutoCommit` など）は `worktree-prompt` スキルにある。
+送信の引数と送信後の確認は、次の「プロンプト送信」に従う。
+
+## プロンプト送信（`prompt_broadcast`）
+
+委譲にも、全ワークツリーへの一斉送信にも使う。積むのは各ワークツリーの AI キューまでで、実行は順番が来てから。送信が成功しても作業が終わったわけではない。
+
+- `targets`: 送信先の wtid。`worktree_create` / `worktree_list` が返した値をそのまま使う。全ワークツリーへ送るときだけ省略する。絞り込んだ結果が空のときに省略すると全員に届くので、空配列のまま渡すか、送信自体をやめる
+- `includeMain`: main にも送るとき `true`（既定 `false`）
+- `sendClearBefore`: 送信前に `/clear` を入れる。送信先の会話の文脈が消えるので、前の作業と無関係な指示のときだけ `true`
+- `isAutoCommit`: 終わったら自動でコミットさせる（push はしない）。push までさせるには `isAutoCommitPush` も併せて `true` にする。公開行為になるのでユーザーが望んだときだけ使う
+- `model`: ユーザーの指定があるときだけ渡す。省くと呼び出し元セッション（`rid` のパス）で最後に使ったモデルを引き継ぐ
+
+一斉送信では、どのワークツリーで読まれても通じる文面にする。
+
+送ったら毎回、応答の `sent` / `unmatchedTargets` / `warning` を見る。送信先が 0 件でも、一部が外れてもエラーにはならない。`sent` が想定より少なければ `results` の失敗理由を見て、`unmatchedTargets` に値があれば `worktree_list` で wtid を取り直し、届いていない分だけ送り直す。
 
 ## そのほかの操作
 
-- 一覧: main と各ワークツリーが返る（main は prid、ワークツリーは wtid。`isMain` 付き）
+- 一覧: main と各ワークツリーが返る（ID は `rid` に入る。main は prid、ワークツリーは wtid。`isMain` 付き）。説明は各要素の `memo`、AI の状態は `displayAiStatus` で分かる
 - 説明の更新: `memo` に空文字を渡すと削除
 - 削除: `deleteBranch: true` でブランチも消す（既定 `false`）。main は消せない
-- 全ワークツリーへ同じプロンプトを送るなら `worktree-prompt`、同じコマンドを走らせるなら `terminal-control`
+- 全ワークツリーで同じコマンドを走らせるなら `terminal-control` スキル
 
 ## エラー
 

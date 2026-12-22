@@ -100,8 +100,8 @@ export function getRepositoryId(path: string): { path: string; rid: string } {
 // ---------------------------------------------------------------------------
 
 /**
- * ワークツリー一覧。各ワークツリーの表示用の AI 状態（displayAiStatus）と、
- * プライマリインスタンスの指示内容の要約（activitySummary）を添える
+ * ワークツリー一覧。各ワークツリーの表示用の AI 状態（displayAiStatus）、
+ * プライマリインスタンスの指示内容の要約（activitySummary）、メモ（memo）を添える
  */
 export async function listWorktrees(
   rid: string,
@@ -130,6 +130,7 @@ export async function listWorktrees(
         rid: repositoryIdManager.tryGetId(w.path),
         displayAiStatus: processManager.getDisplayAiStatus(w.path),
         activitySummary,
+        memo: processManager.worktreeMemoManager.get(w.path) ?? '',
       };
     }),
   };
@@ -319,6 +320,7 @@ export interface BroadcastPromptInput {
   rid: string;
   provider: AiProvider;
   prompt: string;
+  /** 送信先 wtid。省略時は全ワークツリー、空配列なら誰にも送らない */
   targets?: string[];
   includeMain?: boolean;
   sendClearBefore?: boolean;
@@ -356,7 +358,7 @@ export async function broadcastPrompt(
     .map((w) => w.path);
   // 指定された targets のうち、どの送信先にも一致しなかったもの（誤った wtid 等）。
   let unmatchedTargets: string[] = [];
-  if (Array.isArray(targets) && targets.length > 0) {
+  if (Array.isArray(targets)) {
     const allowed = new Set(targetPaths);
     unmatchedTargets = targets.filter(
       (t) => !allowed.has(repositoryIdManager.getPath(t))
@@ -396,9 +398,11 @@ export async function broadcastPrompt(
   const warning =
     unmatchedTargets.length > 0
       ? `指定した targets のうち ${unmatchedTargets.length} 件がどのワークツリーにも一致しませんでした（wtid を確認してください）`
-      : sent === 0
-        ? '送信先が 0 件でした（ワークツリーが存在しないか targets が一致していません）'
-        : undefined;
+      : targets?.length === 0
+        ? 'targets が空配列のため、どこにも送信していません（全ワークツリーへ送るなら targets を省略してください）'
+        : sent === 0
+          ? '送信先が 0 件でした（ワークツリーが存在しないか targets が一致していません）'
+          : undefined;
   return {
     success: true,
     sent,
@@ -471,6 +475,10 @@ export function getTerminalOutput(
   deps: ActionDeps
 ): object {
   const history = deps.processManager.getTerminalOutputHistory(terminalId);
+  // 終了済みでも出力が残っていれば読めるようにし、どちらも無いときだけ 404 にする
+  if (history.length === 0 && !deps.processManager.getTerminal(terminalId)) {
+    throw new ActionError(404, 'ターミナルが見つかりません');
+  }
   const text = history.map((h) => h.content).join('');
   return { success: true, output: strip ? stripAnsi(text) : text };
 }
@@ -482,20 +490,6 @@ export function signalTerminal(
 ): object {
   if (typeof signal !== 'string') throw new ActionError(400, 'signal は必須です');
   const ok = deps.processManager.sendSignalToTerminal(terminalId, signal);
-  if (!ok) throw new ActionError(404, 'ターミナルが見つかりません');
-  return { success: true };
-}
-
-export function resizeTerminalAction(
-  terminalId: string,
-  cols: number,
-  rows: number,
-  deps: ActionDeps
-): object {
-  if (typeof cols !== 'number' || typeof rows !== 'number') {
-    throw new ActionError(400, 'cols, rows（数値）は必須です');
-  }
-  const ok = deps.processManager.resizeTerminal(terminalId, cols, rows);
   if (!ok) throw new ActionError(404, 'ターミナルが見つかりません');
   return { success: true };
 }

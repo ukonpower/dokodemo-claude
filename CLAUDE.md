@@ -92,7 +92,7 @@ env 周りを触る依頼で「どのファイルを見るか」迷ったら、�
 | 全 env 変数の定義・既定値・コメント | `.env.example`（ルート） |
 | `.env` 生成 | `scripts/setup-env.js`（`.env.example` をコピー） |
 | backend 側の env 解決（port/URL/MCP/子プロセス） | `apps/dokodemo-claude-api/src/utils/clean-env.ts` |
-| frontend 側の API URL | `apps/dokodemo-claude-web/src/utils/backend-url.ts` |
+| frontend 側の API URL | `apps/dokodemo-claude-web/src/shared/utils/backend-url.ts` |
 | frontend 側 env の TS 型 | `apps/dokodemo-claude-web/src/vite-env.d.ts` |
 | dev proxy（`/api` 等 → Express） | `apps/dokodemo-claude-web/vite.config.ts` |
 | ポート規約 / `DC_*` 一覧 | このファイル下記「ポート割り当て」セクション |

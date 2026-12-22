@@ -1,6 +1,6 @@
 {
   "name": "dokodemo-claude-tools",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "dokodemo-claude の統合ツールセット（MCP 経由の worktree/terminal/prompt/preview, git など）",
   "author": {
     "name": "dokodemo-claude"
