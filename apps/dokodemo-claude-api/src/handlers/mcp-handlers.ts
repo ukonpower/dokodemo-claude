@@ -14,7 +14,7 @@ import * as actions from '../services/mcp-actions.js';
 import { ActionError } from '../services/mcp-actions.js';
 
 const SERVER_NAME = 'dokodemo-claude';
-const SERVER_VERSION = '1.5.0';
+const SERVER_VERSION = '2.0.0';
 
 // ---------------------------------------------------------------------------
 // ツール定義（name / description / inputSchema）
@@ -44,7 +44,8 @@ const TOOL_DEFS = [
     name: 'worktree_list',
     description:
       '親リポジトリ配下の main と全ワークツリーを一覧する。各要素は rid/wtid と isMain を持つ。' +
-      'displayAiStatus（ready / running / waiting（人の入力待ち） / done）と activitySummary（指示内容の要約）も持つ。' +
+      'displayAiStatus（ready / running / waiting（人の入力待ち） / done）と activitySummary（指示内容の要約）、' +
+      'memo（= Web UI のタブに表示される説明。未設定なら空文字）も持つ。' +
       'targets 指定やループ処理に使う wtid はこの結果から取得する。',
     inputSchema: {
       type: 'object',
@@ -106,15 +107,6 @@ const TOOL_DEFS = [
           description: '紐づくブランチも削除する場合 true（既定 false）',
         },
       },
-      required: ['wtid'],
-    },
-  },
-  {
-    name: 'worktree_get_memo',
-    description: 'ワークツリーのメモ（= Web UI のタブに表示される説明）を取得する。',
-    inputSchema: {
-      type: 'object',
-      properties: { wtid: { type: 'string', description: '対象ワークツリーの wtid' } },
       required: ['wtid'],
     },
   },
@@ -237,19 +229,6 @@ const TOOL_DEFS = [
         signal: { type: 'string', description: 'シグナル名（例: SIGINT, SIGTERM）' },
       },
       required: ['terminalId', 'signal'],
-    },
-  },
-  {
-    name: 'terminal_resize',
-    description: 'ターミナルのサイズ（列数・行数）を変更する。',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        terminalId: { type: 'string', description: '対象 terminal.id' },
-        cols: { type: 'number', description: '列数' },
-        rows: { type: 'number', description: '行数' },
-      },
-      required: ['terminalId', 'cols', 'rows'],
     },
   },
   {
@@ -379,8 +358,6 @@ async function dispatch(
         { deleteBranch: bool(args.deleteBranch) },
         deps
       );
-    case 'worktree_get_memo':
-      return actions.getWorktreeMemo(str(args.wtid), deps);
     case 'worktree_set_memo':
       return actions.setWorktreeMemo(str(args.wtid), str(args.memo), deps);
     case 'prompt_broadcast':
@@ -427,13 +404,6 @@ async function dispatch(
       );
     case 'terminal_signal':
       return actions.signalTerminal(str(args.terminalId), str(args.signal), deps);
-    case 'terminal_resize':
-      return actions.resizeTerminalAction(
-        str(args.terminalId),
-        num(args.cols) ?? NaN,
-        num(args.rows) ?? NaN,
-        deps
-      );
     case 'terminal_close':
       return actions.closeTerminalAction(str(args.terminalId), deps);
     case 'markdown_send':

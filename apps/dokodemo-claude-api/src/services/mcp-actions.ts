@@ -100,8 +100,8 @@ export function getRepositoryId(path: string): { path: string; rid: string } {
 // ---------------------------------------------------------------------------
 
 /**
- * ワークツリー一覧。各ワークツリーの表示用の AI 状態（displayAiStatus）と、
- * プライマリインスタンスの指示内容の要約（activitySummary）を添える
+ * ワークツリー一覧。各ワークツリーの表示用の AI 状態（displayAiStatus）、
+ * プライマリインスタンスの指示内容の要約（activitySummary）、メモ（memo）を添える
  */
 export async function listWorktrees(
   rid: string,
@@ -130,6 +130,7 @@ export async function listWorktrees(
         rid: repositoryIdManager.tryGetId(w.path),
         displayAiStatus: processManager.getDisplayAiStatus(w.path),
         activitySummary,
+        memo: processManager.worktreeMemoManager.get(w.path) ?? '',
       };
     }),
   };
@@ -482,20 +483,6 @@ export function signalTerminal(
 ): object {
   if (typeof signal !== 'string') throw new ActionError(400, 'signal は必須です');
   const ok = deps.processManager.sendSignalToTerminal(terminalId, signal);
-  if (!ok) throw new ActionError(404, 'ターミナルが見つかりません');
-  return { success: true };
-}
-
-export function resizeTerminalAction(
-  terminalId: string,
-  cols: number,
-  rows: number,
-  deps: ActionDeps
-): object {
-  if (typeof cols !== 'number' || typeof rows !== 'number') {
-    throw new ActionError(400, 'cols, rows（数値）は必須です');
-  }
-  const ok = deps.processManager.resizeTerminal(terminalId, cols, rows);
   if (!ok) throw new ActionError(404, 'ターミナルが見つかりません');
   return { success: true };
 }
