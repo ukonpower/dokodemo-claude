@@ -9,8 +9,9 @@ import { FileStore } from '@tus/file-store';
 import type { HandlerContext, TypedServer } from './types.js';
 import { fileManager } from '../services/file-manager.js';
 import {
-  getOrCreateThumbnail,
-  isThumbnailTarget,
+  getOrCreateMediaVariant,
+  isMediaVariantTarget,
+  parseMediaVariant,
 } from '../services/media-thumbnail.js';
 import { getMaxUploadSizeBytes } from '../utils/clean-env.js';
 import type { FileSource, UploadedFileInfo } from '../types/index.js';
@@ -46,7 +47,9 @@ export const getFilesHandler: RequestHandler = async (req, res) => {
 /**
  * GET /api/media/:rid/:filename
  * - ?download=1: Content-Disposition: attachment で返す
- * - ?thumb=1: 画像なら一覧用の縮小 WebP を返す（画像以外・縮小失敗時は原寸）
+ * - ?variant=thumb: 画像なら一覧用の縮小 WebP（正方形）を返す
+ * - ?variant=display: 画像ならライトボックス表示用の縮小 WebP を返す
+ *   （どちらも画像以外・アニメーション GIF の表示用・変換しても軽くならない・縮小失敗時は原寸）
  */
 export const getFileHandler: RequestHandler = async (req, res) => {
   const { rid, filename } = req.params;
@@ -76,29 +79,37 @@ export const getFileHandler: RequestHandler = async (req, res) => {
     return;
   }
 
-  if (req.query.thumb !== undefined && isThumbnailTarget(filename)) {
+  const variant = parseMediaVariant(req.query.variant);
+  if (variant && isMediaVariantTarget(filename)) {
     try {
-      const thumb = await getOrCreateThumbnail(rid, filename, filePath);
+      const resized = await getOrCreateMediaVariant(
+        rid,
+        filename,
+        filePath,
+        variant
+      );
       // 同名ファイルの削除→再アップロードもありうるため毎回 ETag で再検証させる
       res.setHeader('Cache-Control', 'private, no-cache');
-      res.setHeader('ETag', thumb.etag);
-      if (req.fresh) {
-        res.status(304).end();
+      if (resized) {
+        res.setHeader('ETag', resized.etag);
+        if (req.fresh) {
+          res.status(304).end();
+          return;
+        }
+        res.sendFile(
+          resized.path,
+          {
+            headers: { 'Content-Type': 'image/webp' },
+            etag: false,
+            lastModified: false,
+            cacheControl: false,
+          },
+          onError
+        );
         return;
       }
-      res.sendFile(
-        thumb.path,
-        {
-          headers: { 'Content-Type': 'image/webp' },
-          etag: false,
-          lastModified: false,
-          cacheControl: false,
-        },
-        onError
-      );
-      return;
     } catch (error) {
-      console.warn('サムネイル生成に失敗したため原寸を返します:', filename, error);
+      console.warn('縮小画像の生成に失敗したため原寸を返します:', variant, filename, error);
     }
   }
 
