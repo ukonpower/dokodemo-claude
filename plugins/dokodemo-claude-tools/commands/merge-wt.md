@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(git:*), Read
+allowed-tools: Bash(git:*), Read, Edit
 description: Merge current branch into main branch (preserve both changes on conflicts)
 ---
 
@@ -11,136 +11,86 @@ description: Merge current branch into main branch (preserve both changes on con
 - Current git diff: !`git diff HEAD`
 - Recent commits on current branch: !`git log --oneline -10`
 
-## Critical
+## ゴール
 
-- **必ず通常マージ（`git merge`）を使う。** `git rebase` や `git pull --rebase` などリベース系の操作は絶対に使わない。
-- **絶対に `-X ours` や `-X theirs` を使わない。** どちらかのブランチを一括優先するマージ戦略は禁止。
-- **コンフリクト解決に git コマンドを使わない。** `git checkout --ours/--theirs`、`git restore --ours/--theirs`、`git mergetool` なども禁止。解決は **必ず Edit ツールでファイルを手動編集**して行う。
-- **絶対にどちらかの変更を捨てない。** コンフリクトが発生したら、必ず両方の変更内容を詳細に読み、両方が生きるように手動で統合する。
-- **明らかな競合（自動統合が危険なケース）は、マージを中止せずユーザーに指示を仰ぐ。** `git merge --abort` はせず、コンフリクト状態を保持したまま、競合内容を要約して報告し、ユーザーの判断を待つ。
+現在の作業ブランチと main（上の Main branch。空なら `main`）が、双方の変更を失わずに統合されている。終わったときに揃っているもの:
 
-## Your task
+- 作業ブランチに origin/main が取り込まれ、push されている
+- main に作業ブランチがマージコミット付きで取り込まれ、push されている（リポジトリの規約が禁じている場合を除く）
+- ユーザーへの報告
 
-Merge the current working branch with the main branch.
+main は別のワークツリーでチェックアウトされている前提なので、ここでは main に checkout しない。先に作業ブランチ側で統合を済ませ、main 側のマージではコンフリクトが起きないようにする。
 
-**Important**: Since main branch may be checked out by another worktree, do NOT checkout main. Instead, merge origin/main into the current branch first.
+## 安全規則
 
-### Steps:
+どちらのワークツリーでも守る。
 
-1. **Check for uncommitted changes**
-   - If there are uncommitted changes, commit them **inline** before proceeding to the merge:
-     1. Stage all relevant changes: `git add <files>`
-     2. Create a commit with an appropriate message based on the diff
-     3. **After committing, continue immediately to Step 2** — do NOT stop or return to the user
-   - **Important**: Do NOT use the Skill tool to call `git:commit`. Handle the commit directly within this command to ensure the merge process continues without interruption.
+- 統合は `git merge` で行う。`git rebase` や `git pull --rebase` などリベース系の操作は使わない
+- コンフリクトは Edit でファイルを編集して解決する。片側を丸ごと採る手段（`-X ours` / `-X theirs`、`git checkout` / `git restore` の `--ours` / `--theirs`）と `git mergetool` は使わない
+- 片方の変更を捨てない。両方の意図を読み、両方が生きる形に統合する
+- 統合が危険なコンフリクトが 1 つでもあれば、コンフリクト状態を保ったままユーザーに確認する。勝手に `git merge --abort` しない
+- push が拒否されても、force push や別の経路での回避はしない
+- 手順が失敗したら次へ進まず、エラー内容と現在の状態を報告する
 
-2. **Get branch names**
-   - Current branch (working branch)
-   - Main branch (detect from origin/HEAD or default to "main")
+## 手順
 
-3. **Fetch latest main from remote**
-   ```bash
-   git fetch origin <main-branch>
-   ```
+### 1. 作業ブランチに main を取り込む
 
-4. **Merge origin/main into current branch**
-   ```bash
-   git merge origin/<main-branch> -m "Merge <main-branch> into <current-branch>"
-   ```
-   - **絶対に** `-X theirs` や `-X ours` を使わない
-   - This approach avoids checking out main, which may be used by another worktree
+現在のブランチが main 自身なら、マージするものがないので報告して終わる。
 
-5. **If merge conflicts occur — 慎重に解決する**
+未コミットの変更があれば、先にこの場でコミットし、止まらずに続ける。関係するファイルだけをステージし、`.env`、鍵、認証情報など秘密情報を含みそうなファイルは除外して最後に報告する。
 
-   コンフリクトが発生した場合、以下の手順を**厳密に**守ること：
+```bash
+git fetch origin <main>
+git merge origin/<main> -m "Merge <main> into <作業ブランチ>"
+```
 
-   a. **コンフリクトファイルの一覧を取得**
-      ```bash
-      git diff --name-only --diff-filter=U
-      ```
+コンフリクトしたら次節に従って解決し、マージコミットを完了してから進む。
 
-   b. **各コンフリクトファイルについて、以下を実行**：
+```bash
+git push origin <作業ブランチ>
+```
 
-      1. **ファイル全体を Read ツールで読む**（conflict markers を含む状態）
-      2. **両ブランチの変更意図を分析する**：
-         - `<<<<<<< HEAD` 側（current branch）: 何を変更しようとしていたのか？
-         - `======= ... >>>>>>> origin/main` 側: 何を変更しようとしていたのか？
-      3. **マージ可能性を判断する**：
-         - **両方の変更を統合できる場合**: 両方の変更が反映されるようにコードを書き直す。片方だけを採用することは絶対にしない。
-         - **統合が危険な場合（下記参照）**: そのファイルのマージを「危険」とマークする
+### 2. main 側へ進めるか確かめる
 
-      4. **「危険」と判断する基準**：
-         - 同じ行・同じロジックを異なる方向に修正している（例: 一方は値を A に変更、他方は B に変更）
-         - 一方が削除したコードを他方が修正している
-         - 両方が同じ関数・コンポーネントの構造を大きく変更している
-         - 統合した結果、意味的に正しいかどうか自信が持てない
+次のどれかに当てはまれば、main 側には触らず、作業ブランチの push までで報告する。
 
-   c. **1つでも「危険」なコンフリクトがある場合**：
-      - **`git merge --abort` はしない。** コンフリクト状態を保持したまま、ユーザーに判断を委ねる。
-      - 安全に統合できる他のファイルは、先に Edit ツールで解決しておいてもよい（ただし `git add` / `git commit` はしない）。
-      - ユーザーに以下を報告する：
-        - どのファイルにコンフリクトがあったか
-        - 各コンフリクトの具体的な内容（両方の変更を要約、`<<<<<<<` 〜 `>>>>>>>` の中身を抜粋）
-        - なぜ自動統合が危険だと判断したか
-        - どう解決すべきかの選択肢があれば提示する
-      - ユーザーの指示を待つ（絶対に自分で勝手に解決を続行しない、`git merge --abort` も勝手に実行しない）
+- リポジトリの CLAUDE.md などが、main への直接 push や直接マージを禁じている（PR 経由やリリースブランチ経由に限る規約も含む）。規約が示す取り込み方も報告に添える
+- `git worktree list` で、main をチェックアウトしているワークツリーが見つからない
+- そのワークツリーに未コミットの変更がある（`git -C <main のパス> status --short` に出力がある）
 
-   d. **全てのコンフリクトが安全に統合できた場合**：
-      - 各ファイルを **Edit ツールで修正**（conflict markers を除去し、両方の変更を統合）。`git checkout --ours/--theirs` などの git コマンドは絶対に使わない。
-      - `git add <resolved-files>`
-      - `git commit` でマージコミットを完了
+### 3. main に取り込む
 
-6. **Push the merged branch to remote**
-   ```bash
-   git push origin <current-branch>
-   ```
+`--no-ff` は、fast-forward できる場合もマージコミットを作り、ブランチの履歴を残すため。
 
-7. **Update main branch with the merged changes**
-   Since main is checked out by another worktree, merge from the main worktree:
+```bash
+git -C <main のパス> fetch origin
+git -C <main のパス> merge --no-ff origin/<作業ブランチ> -m "Merge <作業ブランチ> into <main>"
+git -C <main のパス> push origin <main>
+```
 
-   a. **Find the main worktree path**
-      ```bash
-      git worktree list
-      ```
-      - Look for the worktree that has the main branch checked out
-      - The main worktree is typically the one without a branch suffix in brackets, or explicitly shows `[main]` or `[master]`
+push が拒否されたら、ローカルの main にマージコミットが残る。取り消しはユーザーの判断に任せ、reset などはせずに報告する。
 
-   b. **Merge in the main worktree (with --no-ff to create merge commit)**
-      ```bash
-      cd <main-worktree-path>
-      git fetch origin
-      git merge --no-ff origin/<current-branch> -m "Merge <current-branch> into <main-branch>"
-      ```
-      - `--no-ff` ensures a merge commit is always created, even if fast-forward is possible
-      - This preserves the branch history
+## コンフリクトの解決
 
-   c. **Push main to remote**
-      ```bash
-      git push origin <main-branch>
-      ```
+`git diff --name-only --diff-filter=U` で対象を洗い出し、ファイルごとに全体を Read して、双方が何を変えようとしたのかを読み取ってから判断する。
 
-   d. **Return to original worktree**
-      ```bash
-      cd <original-worktree-path>
-      ```
+統合してよいのは、両方をそのまま活かせるとき。例: 別々の場所への追加、別々の import の追加、一方が関数を追加し他方が別の関数を修正。
 
-8. **Show result**
-   - `git log --oneline -3` to show the merge commit on current branch
-   - In main worktree: `git log --oneline -3` to confirm the merge commit
+危険と判断するのは、両立しないか、統合結果の正しさに自信が持てないとき。例:
 
-### Conflict Resolution Examples
+- 同じ行やロジックを違う方向に変えている（既定値を一方は `true`、他方は `false` にした、など）
+- 一方が削除したコードを、他方が修正している
+- 同じ関数やコンポーネントの構造を、両方が大きく変えている
+- バイナリなど、Edit で統合できない
 
-**安全に統合できるケース（マージ続行）：**
-- ファイルの別々の場所にそれぞれ追加がある → 両方の追加をそのまま含める
-- 一方が import を追加、他方が別の import を追加 → 両方の import を含める
-- 一方が新しい関数を追加、他方が既存の別の関数を修正 → 両方を反映
+すべて安全に統合できたら、コンフリクトマーカーが残っていないことを確かめ、`git add` と `git commit` でマージコミットを完了する。
 
-**統合が危険なケース（マージは中止せず、ユーザーに指示を仰ぐ）：**
-- 同じ変数のデフォルト値を一方は `true`、他方は `false` に変更 → ユーザー確認
-- 一方が関数を削除、他方がその関数を修正 → ユーザー確認
-- 同じ API エンドポイントのレスポンス形式を異なる方向に変更 → ユーザー確認
-- 同じ CSS プロパティを異なる値に変更 → ユーザー確認
+危険なものがあれば、安全なファイルを Edit で直しておくのはよいが、`git add` と `git commit` はしない。対象ファイル、双方の変更の要約と該当箇所の抜粋、危険と判断した理由、解決の選択肢を伝え、指示を待つ。
 
-**原則: 迷ったらコンフリクト状態を保持したままユーザーに確認する。`git merge --abort` は勝手に実行しない。変更を失うリスクより、ユーザーに確認するコストの方がはるかに小さい。**
+## 報告
 
-After successful merge, both the current branch and main branch will be updated with all changes. The merge is performed directly in the main worktree with `--no-ff` to ensure a merge commit is created, preserving the branch history.
+- 作業ブランチと main それぞれの、マージと push の結果（マージコミットは `git log --oneline -3` で確かめる）
+- コンフリクトを解決したファイルと、その統合のしかた
+- 除外したファイル、途中で止めた場合はその理由と残りの作業
+- main への push が拒否された場合は、エラー内容と、main のワークツリーのパス、ローカルに残ったマージコミット、origin/main より何コミット進んでいるか

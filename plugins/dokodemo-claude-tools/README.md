@@ -13,7 +13,7 @@ dokodemo-claude に同梱された Claude Code プラグイン。dokodemo-claude
 
 - `/commit` — 変更内容を確認し、コミットメッセージを生成してコミット
 - `/commit-push` — コミットしてリモートに push
-- `/merge-wt` — worktree のブランチをメインにマージ
+- `/merge-wt` — worktree のブランチをメインにマージ（main への直接マージ・push を禁じているリポジトリでは、作業ブランチの push まで）
 
 ## 導入方法
 
