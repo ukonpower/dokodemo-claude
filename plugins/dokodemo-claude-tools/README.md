@@ -6,8 +6,11 @@ dokodemo-claude に同梱された Claude Code プラグイン。dokodemo-claude
 
 ### dokodemo-claude 連携スキル
 
-- `dokodemo-preview` — 画像を dokodemo-claude Web UI にアップロードしてプレビュー表示
-
+- `worktree-manage` — ワークツリーの作成・一覧・削除・説明の設定と、ワークツリーの AI への作業の委譲、全ワークツリーへのプロンプト一斉送信
+- `terminal-control` — ターミナルの作成・コマンド実行・出力の取得。全ワークツリーでの同じコマンドの実行にも対応
+- `dokodemo-md` — 長文の結果を整形済み Markdown として受信タブへ送信
+- `dokodemo-preview` — 動画・PDF など自動で送られないファイルや、頼まれたファイルを受信へ送信（Read で開いた画像は自動で載る）
+- `dokodemo-ui-capture` — 実装した画面を dev サーバで起動して撮影し、受信へ送信
 
 ### Git コマンド
 
