@@ -140,18 +140,10 @@ export const deleteFileHandler: RequestHandler = async (req, res) => {
   }
 };
 
-// CORS許可オリジン（カンマ区切り）
-// 未設定または "*" の場合は全オリジン許可（@tus/serverのデフォルト動作）
-function getAllowedOrigins(): string[] | undefined {
-  const raw = process.env.DC_CORS_ORIGIN;
-  if (!raw || raw.trim() === '' || raw.trim() === '*') return undefined;
-  return raw
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-}
-
-function createTusServer(io: TypedServer): TusServer {
+function createTusServer(
+  io: TypedServer,
+  allowedOrigins: string[]
+): TusServer {
   return new TusServer({
     path: '/api/tus',
     relativeLocation: true,
@@ -161,7 +153,7 @@ function createTusServer(io: TypedServer): TusServer {
     // （express側のcorsミドルウェアと併用するとプリフライトでtus固有ヘッダーが
     // Access-Control-Allow-Headersから漏れてCORSエラーになるため）
     allowedCredentials: true,
-    allowedOrigins: getAllowedOrigins(),
+    allowedOrigins,
     onUploadFinish: async (_req, upload) => {
       const metadata = upload.metadata ?? {};
       const rid = metadata.rid;
@@ -328,8 +320,12 @@ export function createPreviewUploadHandler(io: TypedServer): RequestHandler {
 /**
  * ExpressアプリにREST APIルートとtusサーバーを登録
  */
-export function registerFileRoutes(app: Express, io: TypedServer): void {
-  const tusServer = createTusServer(io);
+export function registerFileRoutes(
+  app: Express,
+  io: TypedServer,
+  allowedOrigins: string[]
+): void {
+  const tusServer = createTusServer(io, allowedOrigins);
   const tusHandler = tusServer.handle.bind(tusServer);
   // cors()ミドルウェアは経由させない（tusサーバー自身がCORSヘッダーを返す）
   app.all('/api/tus', tusHandler as RequestHandler);
