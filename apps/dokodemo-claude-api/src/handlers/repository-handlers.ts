@@ -14,6 +14,19 @@ import type { ProcessManager } from '../process-manager.js';
 // 最終アクセス時刻を保存するファイル名（processes/ 配下に永続化）
 const REPO_LAST_ACCESS_FILE = 'repo-last-access.json';
 
+const INVALID_REPOSITORY_NAME_MESSAGE =
+  'リポジトリ名に使えない文字が含まれています（"/" や ".." は使えません）';
+
+/**
+ * リポジトリ名がそのまま 1 つのフォルダ名になるか（reposDir の外や階層を指さないか）
+ */
+function isValidRepositoryName(name: string): boolean {
+  if (typeof name !== 'string' || name === '') return false;
+  if (/[/\\\0]/.test(name)) return false;
+  // "." ".." とワークツリー置き場は getPath が拒む
+  return repositoryIdManager.getPath(name) !== undefined;
+}
+
 /**
  * 最終アクセス時刻を読み込む
  *
@@ -182,7 +195,8 @@ export function registerRepositoryHandlers(ctx: HandlerContext): void {
   // → 親リポへ自動フォールバック」を 1 往復で実現できる。
   socket.on('check-repo-path', async (data) => {
     const { path: repoPath } = data;
-    if (!repoPath) {
+    // 管理フォルダの外は「存在しない」と同じ扱いにする
+    if (!repositoryIdManager.normalizeManagedPath(repoPath)) {
       socket.emit('repo-path-checked', { path: repoPath, exists: false });
       return;
     }
@@ -211,7 +225,8 @@ export function registerRepositoryHandlers(ctx: HandlerContext): void {
 
   // リポジトリアクセス時刻の更新
   socket.on('update-repo-access', async (data) => {
-    const { path: repoPath } = data;
+    const repoPath = repositoryIdManager.normalizeManagedPath(data.path);
+    if (!repoPath) return;
     try {
       const lastAccessTimes = await loadRepoLastAccess(persistenceService);
       // 読み込み失敗時は save をスキップ。空オブジェクトで上書きすると
@@ -281,7 +296,9 @@ export function registerRepositoryHandlers(ctx: HandlerContext): void {
       const worktreeRoot = repositoryIdManager.getPath(
         `wt:${path.basename(repoPath)}`
       );
-      await fs.rm(worktreeRoot, { recursive: true, force: true }).catch(() => {});
+      if (worktreeRoot) {
+        await fs.rm(worktreeRoot, { recursive: true, force: true }).catch(() => {});
+      }
 
       repositories.splice(repoIndex, 1);
 
@@ -320,10 +337,12 @@ export function registerRepositoryHandlers(ctx: HandlerContext): void {
     try {
       // ridからrepositoryPathを取得
       const repositoryPath = repositoryIdManager.getPath(rid);
-      const exists = await fs
-        .access(repositoryPath)
-        .then(() => true)
-        .catch(() => false);
+      const exists =
+        repositoryPath !== undefined &&
+        (await fs
+          .access(repositoryPath)
+          .then(() => true)
+          .catch(() => false));
       if (!exists) {
         socket.emit('repo-processes-stopped', {
           success: false,
@@ -361,6 +380,13 @@ export function registerRepositoryHandlers(ctx: HandlerContext): void {
   // リポジトリのクローン
   socket.on('clone-repo', async (data) => {
     const { url, name } = data;
+    if (!isValidRepositoryName(name)) {
+      socket.emit('repo-cloned', {
+        success: false,
+        message: INVALID_REPOSITORY_NAME_MESSAGE,
+      });
+      return;
+    }
     const repoPath = path.join(reposDir, name);
 
     try {
@@ -433,6 +459,13 @@ export function registerRepositoryHandlers(ctx: HandlerContext): void {
   // 新規リポジトリの作成 (git init)
   socket.on('create-repo', async (data) => {
     const { name } = data;
+    if (!isValidRepositoryName(name)) {
+      socket.emit('repo-created', {
+        success: false,
+        message: INVALID_REPOSITORY_NAME_MESSAGE,
+      });
+      return;
+    }
     const repoPath = path.join(reposDir, name);
 
     try {

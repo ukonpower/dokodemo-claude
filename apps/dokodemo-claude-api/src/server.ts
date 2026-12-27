@@ -312,7 +312,7 @@ const MEDIA_CONTENT_TYPES: Record<string, string> = {
 };
 
 // ファイルビュワー: メディアファイル配信REST APIエンドポイント
-app.get('/api/repos/:rid/raw/:filePath(*)', (req, res) => {
+app.get('/api/repos/:rid/raw/:filePath(*)', async (req, res) => {
   const { rid, filePath } = req.params;
 
   if (!filePath) {
@@ -327,7 +327,7 @@ app.get('/api/repos/:rid/raw/:filePath(*)', (req, res) => {
   }
 
   // パストラバーサル防止
-  if (!isPathSafe(repoPath, filePath)) {
+  if (!(await isPathSafe(repoPath, filePath))) {
     res.status(403).json({ error: '無効なパスです' });
     return;
   }
@@ -514,11 +514,7 @@ async function resolveHookSource(
     }
   }
 
-  if (
-    repositoryPath &&
-    !repositoryPath.startsWith(REPOS_DIR) &&
-    !repositoryPath.startsWith(WORKTREES_DIR)
-  ) {
+  if (repositoryPath && !repositoryIdManager.tryGetId(repositoryPath)) {
     repositoryPath = null;
   }
 
@@ -784,6 +780,21 @@ app.get('/api/hook-stats', (req, res) => {
 // ============================================
 // プロンプトキュー REST API エンドポイント
 // ============================================
+
+// repositoryPath は body / query の生のパスで来るため、管理フォルダの外を指すものをここで拒む
+// （未指定は各ルートが 400 で返す）
+app.use('/api/queue', (req, res, next) => {
+  for (const source of [req.body, req.query]) {
+    if (!source?.repositoryPath) continue;
+    const repositoryPath = repositoryIdManager.normalizeManagedPath(source.repositoryPath);
+    if (!repositoryPath) {
+      res.status(404).json({ success: false, message: 'リポジトリが見つかりません' });
+      return;
+    }
+    source.repositoryPath = repositoryPath;
+  }
+  next();
+});
 
 // キューに単一アイテム追加
 app.post('/api/queue/add', async (req, res) => {

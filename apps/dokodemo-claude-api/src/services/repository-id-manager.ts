@@ -1,3 +1,4 @@
+import { promises as fs } from 'fs';
 import path from 'path';
 import { IdMappingData } from '../types/index.js';
 
@@ -12,6 +13,8 @@ import { IdMappingData } from '../types/index.js';
  * URL に埋め込む場合は ":" や "/" を含むため呼び出し側で encodeURIComponent すること。
  */
 const WORKTREE_PREFIX = 'wt:';
+
+const WORKTREES_DIR_NAME = '.dokodemo-worktrees';
 
 class RepositoryIdManager {
   constructor(
@@ -52,12 +55,54 @@ class RepositoryIdManager {
 
   /**
    * rid → 絶対パス（決定的）
+   *
+   * rid はクライアントから来るため、"../" などで managed dir の外を指すものは
+   * undefined を返す（例外にすると、try の外で呼ぶ socket ハンドラがサーバーごと落とす）
    */
-  getPath(rid: string): string {
+  getPath(rid: string): string | undefined {
+    if (typeof rid !== 'string') return undefined;
     if (rid.startsWith(WORKTREE_PREFIX)) {
-      return path.resolve(this.worktreesDir, rid.slice(WORKTREE_PREFIX.length));
+      return this.normalizeManagedPath(
+        path.resolve(this.worktreesDir, rid.slice(WORKTREE_PREFIX.length))
+      );
     }
-    return path.resolve(this.reposDir, rid);
+    return this.normalizeManagedPath(path.resolve(this.reposDir, rid));
+  }
+
+  /**
+   * クライアントから来たパスを正規化する。絶対パスでない・managed dir の外なら undefined
+   */
+  normalizeManagedPath(targetPath: string): string | undefined {
+    if (typeof targetPath !== 'string' || targetPath.includes('\0')) {
+      return undefined;
+    }
+    if (!path.isAbsolute(targetPath)) return undefined;
+    const normalized = path.resolve(targetPath);
+    if (this.tryGetId(normalized) === undefined) return undefined;
+    // 全ワークツリーの親フォルダは、リポジトリでもワークツリーでもない
+    if (path.basename(normalized).toLowerCase() === WORKTREES_DIR_NAME) {
+      return undefined;
+    }
+    return normalized;
+  }
+
+  /**
+   * シンボリックリンクをたどった先が managed dir の中かを確かめる。
+   * 存在しないパスは読めるものが無いので true（呼び出し側の読み取りが「見つからない」で失敗する）
+   */
+  async isRealPathManaged(targetPath: string): Promise<boolean> {
+    try {
+      const real = await fs.realpath(targetPath);
+      for (const root of [this.reposDir, this.worktreesDir]) {
+        const realRoot = await fs.realpath(root).catch(() => root);
+        if (real === realRoot || real.startsWith(realRoot + path.sep)) {
+          return true;
+        }
+      }
+      return false;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT';
+    }
   }
 
   isWorktreeId(rid: string): boolean {

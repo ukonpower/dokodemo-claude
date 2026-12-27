@@ -137,11 +137,12 @@ export function registerTerminalHandlers(ctx: HandlerContext): void {
       rid: inputRid,
       repositoryPath: rawPath,
     });
-    let terminals;
+    // 指定されたのに解決できない場合は、全件ではなく空を返す
+    let terminals: ReturnType<typeof processManager.getAllTerminals> = [];
 
     if (repositoryPath) {
       terminals = processManager.getTerminalsByRepository(repositoryPath);
-    } else {
+    } else if (!inputRid && !rawPath) {
       terminals = processManager.getAllTerminals();
     }
 

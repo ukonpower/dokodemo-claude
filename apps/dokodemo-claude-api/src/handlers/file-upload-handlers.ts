@@ -154,6 +154,13 @@ function createTusServer(
     // Access-Control-Allow-Headersから漏れてCORSエラーになるため）
     allowedCredentials: true,
     allowedOrigins,
+    // 保存できない rid は、本体を受信する前に拒む
+    onUploadCreate: async (_req, upload) => {
+      if (!fileManager.isValidRid(upload.metadata?.rid)) {
+        throw { status_code: 400, body: 'リポジトリIDが正しくありません' };
+      }
+      return {};
+    },
     onUploadFinish: async (_req, upload) => {
       const metadata = upload.metadata ?? {};
       const rid = metadata.rid;
@@ -163,8 +170,8 @@ function createTusServer(
       const originalname = metadata.filename || upload.id;
       const mimetype = metadata.filetype || 'application/octet-stream';
 
-      if (!rid) {
-        throw { status_code: 400, body: 'rid is required in metadata' };
+      if (!fileManager.isValidRid(rid)) {
+        throw { status_code: 400, body: 'リポジトリIDが正しくありません' };
       }
 
       const result = await fileManager.saveFile(

@@ -4,6 +4,7 @@ import type { AiProvider, AiOutputLine } from '../types/index.js';
 import { repositoryIdManager } from '../services/repository-id-manager.js';
 import { aiActivitySummaryService } from '../services/ai-activity-summary-service.js';
 import { worktreeMemoSummaryService } from '../services/worktree-memo-summary-service.js';
+import { resolveRepositoryPath } from '../utils/resolve-repository-path.js';
 import { emitIdMappingUpdated } from './id-mapping-helpers.js';
 import type { AiInstance } from '../types/index.js';
 
@@ -84,11 +85,20 @@ export function registerAiSessionHandlers(ctx: HandlerContext): void {
 
   // リポジトリの切り替え（プライマリ確保 + provider 切替）
   socket.on('switch-repo', async (data) => {
-    const { path: repoPath, provider, initialSize, permissionMode } = data;
+    const { path: rawPath, provider, initialSize, permissionMode } = data;
+    const repoPath = resolveRepositoryPath({ repositoryPath: rawPath });
 
     setClientActiveRepository(socket.id, repoPath || '');
 
-    if (!repoPath) return;
+    if (!rawPath) return;
+    if (!repoPath) {
+      socket.emit('repo-switched', {
+        success: false,
+        message: 'リポジトリの切り替えに失敗しました: 管理フォルダの外のパスです',
+        currentPath: '',
+      });
+      return;
+    }
 
     try {
       const targetProvider =
@@ -182,6 +192,7 @@ export function registerAiSessionHandlers(ctx: HandlerContext): void {
     const { rid } = data;
     try {
       const repoPath = repositoryIdManager.getPath(rid);
+      if (!repoPath) return;
       const instances =
         processManager.aiSessionManager.getInstancesByRepo(repoPath);
       socket.emit('ai-instances-list', { rid, instances });
@@ -197,6 +208,7 @@ export function registerAiSessionHandlers(ctx: HandlerContext): void {
     const { rid, provider, initialSize, permissionMode } = data;
     try {
       const repositoryPath = repositoryIdManager.getPath(rid);
+      if (!repositoryPath) return;
       await processManager.ensurePrimaryInstance(repositoryPath, provider, {
         initialSize,
         permissionMode,
@@ -214,6 +226,7 @@ export function registerAiSessionHandlers(ctx: HandlerContext): void {
     const { rid, provider, initialSize, permissionMode } = data;
     try {
       const repositoryPath = repositoryIdManager.getPath(rid);
+      if (!repositoryPath) return;
       const { instance } = await processManager.createSubInstance(
         repositoryPath,
         provider,

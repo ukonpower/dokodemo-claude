@@ -2,17 +2,6 @@ import type { HandlerContext } from './types.js';
 import { repositoryIdManager } from '../services/repository-id-manager.js';
 
 /**
- * rid から repositoryPath を解決（失敗時 null）
- */
-function tryResolvePath(rid: string): string | null {
-  try {
-    return repositoryIdManager.getPath(rid);
-  } catch {
-    return null;
-  }
-}
-
-/**
  * プロンプトキュー関連の Socket.IO イベントハンドラー
  */
 export function registerPromptQueueHandlers(ctx: HandlerContext): void {
@@ -29,7 +18,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
       model,
       loop,
     } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
 
     try {
@@ -58,7 +47,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('remove-from-prompt-queue', async (data) => {
     const { rid, provider, itemId } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
 
     try {
@@ -93,7 +82,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
       model,
       loop,
     } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
 
     try {
@@ -124,7 +113,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('get-prompt-queue', (data) => {
     const { rid, provider } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
 
     try {
@@ -147,7 +136,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('clear-prompt-queue', async (data) => {
     const { rid, provider } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
 
     try {
@@ -166,7 +155,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('pause-prompt-queue', async (data) => {
     const { rid, provider } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
     try {
       await processManager.pausePromptQueue(repositoryPath, provider);
@@ -177,7 +166,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('resume-prompt-queue', async (data) => {
     const { rid, provider } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
     try {
       await processManager.resumePromptQueue(repositoryPath, provider);
@@ -188,7 +177,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('reorder-prompt-queue', async (data) => {
     const { rid, provider, queue } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
     try {
       await processManager.reorderPromptQueue(repositoryPath, provider, queue);
@@ -199,7 +188,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('requeue-prompt-item', async (data) => {
     const { rid, provider, itemId } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
 
     try {
@@ -224,7 +213,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('force-send-prompt-queue-item', async (data) => {
     const { rid, provider, itemId } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
 
     try {
@@ -251,7 +240,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('reset-prompt-queue', async (data) => {
     const { rid, provider } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
 
     try {
@@ -270,7 +259,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('cancel-current-queue-item', async (data) => {
     const { rid, provider } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
 
     try {
@@ -294,7 +283,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('stop-prompt-loop', async (data) => {
     const { rid, provider, itemId } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
     try {
       await processManager.stopPromptLoop(repositoryPath, provider, itemId);
@@ -305,7 +294,7 @@ export function registerPromptQueueHandlers(ctx: HandlerContext): void {
 
   socket.on('approve-loop-continuation', async (data) => {
     const { rid, provider, itemId, approved } = data;
-    const repositoryPath = tryResolvePath(rid);
+    const repositoryPath = repositoryIdManager.getPath(rid);
     if (!repositoryPath) return;
     try {
       await processManager.approveLoopContinuation(

@@ -357,13 +357,18 @@ export async function broadcastPrompt(
     .filter((w) => includeMain || !w.isMain)
     .map((w) => w.path);
   // 指定された targets のうち、どの送信先にも一致しなかったもの（誤った wtid 等）。
-  let unmatchedTargets: string[] = [];
+  const unmatchedTargets: string[] = [];
   if (Array.isArray(targets)) {
     const allowed = new Set(targetPaths);
-    unmatchedTargets = targets.filter(
-      (t) => !allowed.has(repositoryIdManager.getPath(t))
-    );
-    const wanted = new Set(targets.map((t) => repositoryIdManager.getPath(t)));
+    const wanted = new Set<string>();
+    for (const target of targets) {
+      const targetPath = repositoryIdManager.getPath(target);
+      if (targetPath && allowed.has(targetPath)) {
+        wanted.add(targetPath);
+      } else {
+        unmatchedTargets.push(target);
+      }
+    }
     targetPaths = targetPaths.filter((p) => wanted.has(p));
   }
 
