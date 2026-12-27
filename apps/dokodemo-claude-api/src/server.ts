@@ -52,7 +52,7 @@ import { registerTerminalRoutes } from './handlers/terminal-handlers.js';
 import { registerMcpRoutes } from './handlers/mcp-handlers.js';
 import * as mcpActions from './services/mcp-actions.js';
 import { ActionError } from './services/mcp-actions.js';
-import { getMcpPort } from './utils/clean-env.js';
+import { getListenHost, getMcpPort } from './utils/clean-env.js';
 import { stripAnsi } from './utils/strip-ansi.js';
 import {
   buildHookNotification,
@@ -1375,7 +1375,7 @@ const IS_PROD = process.env.DC_MODE === 'prod';
 const PORT = IS_PROD
   ? parseInt(process.env.DC_PROD_PORT || '8000', 10)
   : parseInt(process.env.DC_API_PORT || '8001', 10);
-const HOST = process.env.DC_HOST || '0.0.0.0';
+const HOST = getListenHost();
 
 async function startServer(): Promise<void> {
   await ensureReposDir();

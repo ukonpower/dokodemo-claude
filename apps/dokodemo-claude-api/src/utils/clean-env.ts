@@ -72,6 +72,11 @@ export function getApiListenPort(): number {
   return parseInt(process.env.DC_API_PORT || '8001', 10);
 }
 
+// 待ち受けるホスト（本体と code-server で共通）
+export function getListenHost(): string {
+  return process.env.DC_HOST || '0.0.0.0';
+}
+
 // dokodemo-claude API のベースURLを返す（子プロセスから自身のAPIへアクセスするため）
 export function getDokodemoApiBaseUrl(): string {
   const protocol = process.env.DC_USE_HTTPS !== 'false' ? 'https' : 'http';
