@@ -14,6 +14,7 @@ import {
   parseMediaVariant,
 } from '../services/media-thumbnail.js';
 import { getMaxUploadSizeBytes } from '../utils/clean-env.js';
+import { setServedFileHeaders } from '../utils/served-file-headers.js';
 import type { FileSource, UploadedFileInfo } from '../types/index.js';
 
 // プレビューAPI: raw binary POST受け取り時の上限
@@ -72,6 +73,8 @@ export const getFileHandler: RequestHandler = async (req, res) => {
       });
     }
   };
+
+  setServedFileHeaders(res, filename);
 
   // ?download=1 でブラウザにダウンロードとして扱わせる（Content-Disposition: attachment）
   if (req.query.download !== undefined) {

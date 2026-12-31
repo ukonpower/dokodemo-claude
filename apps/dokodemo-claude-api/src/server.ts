@@ -59,6 +59,7 @@ import {
   getAccessRejection,
   logAccessRejection,
 } from './utils/access-guard.js';
+import { setServedFileHeaders } from './utils/served-file-headers.js';
 import { stripAnsi } from './utils/strip-ansi.js';
 import {
   buildHookNotification,
@@ -336,6 +337,7 @@ app.get('/api/repos/:rid/raw/:filePath(*)', async (req, res) => {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MEDIA_CONTENT_TYPES[ext] || 'application/octet-stream';
 
+  setServedFileHeaders(res, fullPath);
   res.setHeader('Content-Type', contentType);
   res.sendFile(fullPath, (err: Error | undefined) => {
     if (err && !res.headersSent) {
@@ -1071,6 +1073,12 @@ registerTerminalRoutes(app, processManager);
 // dev (npm run dev) では Vite dev server が dist を経由せず HMR つきで配信するため、ここでは無効化。
 if (process.env.DC_MODE === 'prod') {
   const WEB_DIST_PATH = path.join(projectRoot, 'apps/dokodemo-claude-web/dist');
+
+  // 画面を他サイトの枠（iframe）に埋め込ませない
+  app.use((_req, res, next) => {
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+    next();
+  });
 
   app.use(
     express.static(WEB_DIST_PATH, {

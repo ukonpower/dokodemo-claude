@@ -1,5 +1,4 @@
 import { EventEmitter } from 'events';
-import { promises as fs } from 'fs';
 import path from 'path';
 import {
   CommandShortcut,
@@ -70,14 +69,12 @@ export class ProcessManager extends EventEmitter {
   // 入力待ち（AskUserQuestion・権限確認）のインスタンス: instanceId
   private aiWaitingInstances: Set<string> = new Set();
   private selectedProviders: Map<string, PersistedSelectedProvider> = new Map();
-  private processesDir: string;
   private selectedProvidersFile = 'repo-provider-preferences.json';
 
   private processMonitoringInterval: NodeJS.Timeout | null = null;
 
   constructor(processesDir: string) {
     super();
-    this.processesDir = processesDir;
 
     this.persistenceService = new PersistenceService(processesDir);
     this.processRegistry = new ProcessRegistry();
@@ -412,7 +409,10 @@ export class ProcessManager extends EventEmitter {
   // ====================
 
   async initialize(): Promise<void> {
-    await this.ensureProcessesDir();
+    const ensured = await this.persistenceService.ensureDir();
+    if (!ensured.ok) {
+      console.error('保存先フォルダの準備に失敗しました:', ensured.error);
+    }
     await this.loadSelectedProviders();
     await this.shortcutManager.initialize();
     await this.promptQueueManager.initialize();
@@ -424,14 +424,6 @@ export class ProcessManager extends EventEmitter {
 
     this.startProcessMonitoring();
     this.portDetector.start();
-  }
-
-  private async ensureProcessesDir(): Promise<void> {
-    try {
-      await fs.access(this.processesDir);
-    } catch {
-      await fs.mkdir(this.processesDir, { recursive: true });
-    }
   }
 
   private startProcessMonitoring(): void {

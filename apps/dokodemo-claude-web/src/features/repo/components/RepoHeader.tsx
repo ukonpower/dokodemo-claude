@@ -16,6 +16,7 @@ import { useAiContext } from '@/features/ai/providers/AiProvider';
 import { useEditorLauncherContext } from '@/features/repo/providers/EditorLauncherProvider';
 import { useNavigationContext } from '@/app/providers/NavigationProvider';
 import { openFileViewerTab } from '@/app/utils/open-views';
+import { openExternalUrl } from '@/shared/utils/open-external-url';
 import s from './RepoHeader.module.scss';
 
 /**
@@ -154,7 +155,7 @@ export function RepoHeader() {
                   <IconButton
                     size="xs"
                     label="GitHubで開く"
-                    onClick={() => window.open(remoteUrl, '_blank')}
+                    onClick={() => openExternalUrl(remoteUrl)}
                     className={s.githubButton}
                   >
                     <Github />

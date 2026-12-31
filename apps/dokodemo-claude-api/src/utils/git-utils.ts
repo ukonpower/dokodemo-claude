@@ -10,6 +10,17 @@ import type {
 import { cleanChildEnv } from './clean-env.js';
 import { applySyncEntries } from './worktree-sync.js';
 
+const INVALID_BRANCH_NAME_MESSAGE =
+  'ブランチ名が正しくありません（"-" で始まる名前は使えません）';
+
+/**
+ * git の引数として渡すと、ブランチ名ではなくオプションとして解釈される値か。
+ * `git checkout -- <名前>` はファイル名の指定になり変更が消えるため、"--" では区切れない
+ */
+function isOptionLike(value: unknown): boolean {
+  return typeof value !== 'string' || value.startsWith('-');
+}
+
 /**
  * 指定されたディレクトリからリポジトリルート（.gitがあるディレクトリ）を探す
  */
@@ -120,6 +131,9 @@ export async function switchBranch(
   repoPath: string,
   branchName: string
 ): Promise<{ success: boolean; message: string }> {
+  if (isOptionLike(branchName)) {
+    return { success: false, message: INVALID_BRANCH_NAME_MESSAGE };
+  }
   return new Promise((resolve) => {
     const gitProcess = spawn('git', ['checkout', branchName], {
       cwd: repoPath,
@@ -428,6 +442,9 @@ export async function createBranch(
   branchName: string,
   baseBranch?: string
 ): Promise<{ success: boolean; message: string }> {
+  if (isOptionLike(branchName) || (baseBranch && isOptionLike(baseBranch))) {
+    return { success: false, message: INVALID_BRANCH_NAME_MESSAGE };
+  }
   return new Promise((resolve) => {
     const args = ['checkout', '-b', branchName];
     if (baseBranch) {
@@ -547,6 +564,9 @@ export async function createWorktree(
     useExistingBranch,
     syncEntries,
   } = data;
+  if (isOptionLike(branchName) || (baseBranch && isOptionLike(baseBranch))) {
+    return { success: false, message: INVALID_BRANCH_NAME_MESSAGE };
+  }
   const worktreePath = getWorktreePath(parentRepoPath, branchName);
 
   // ディレクトリが既に存在するかチェック
@@ -728,6 +748,10 @@ export async function deleteBranch(
   repoPath: string,
   branchName: string
 ): Promise<{ success: boolean; message: string }> {
+  if (isOptionLike(branchName)) {
+    return { success: false, message: INVALID_BRANCH_NAME_MESSAGE };
+  }
+
   // 保護されたブランチのチェック（main, master）
   if (branchName === 'main' || branchName === 'master') {
     return {
@@ -779,6 +803,14 @@ export async function deleteRemoteBranch(
   branchName: string,
   remoteName: string = 'origin'
 ): Promise<{ attempted: boolean; success: boolean; message?: string }> {
+  if (isOptionLike(branchName)) {
+    return {
+      attempted: false,
+      success: false,
+      message: INVALID_BRANCH_NAME_MESSAGE,
+    };
+  }
+
   const result = await execGitCommand(
     ['push', remoteName, '--delete', branchName],
     repoPath
