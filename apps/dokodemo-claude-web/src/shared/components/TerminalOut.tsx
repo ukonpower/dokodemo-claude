@@ -3,6 +3,7 @@ import { Terminal, IDisposable, ILink } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { TextSelect, X } from 'lucide-react';
 import '@xterm/xterm/css/xterm.css';
+import { openExternalUrl } from '@/shared/utils/open-external-url';
 import s from './TerminalOut.module.scss';
 
 // URL とみなす連続文字。空白・引用符・括弧類のほか、Box drawing 罫線や CJK 範囲も
@@ -23,24 +24,6 @@ const TRAILING_PUNCTUATION = /[.,;:!?)\]}>'"`]+$/;
 // 論理行連結のヒューリスティック判定で使う、URL を構成しうる ASCII 文字
 const URL_TAIL_CHAR = /[A-Za-z0-9/?#&%=._~+\-:@]$/;
 const URL_HEAD_CHAR = /^[A-Za-z0-9/?#&%=._~+\-:@]/;
-
-/**
- * ターミナル出力中の OSC 8 リンクを新規タブで開く
- */
-function openTerminalLink(uri: string): void {
-  // OSC 8 の URI は任意のプログラム出力が埋め込めるため、確認無しで開くなら
-  // javascript: / file: 等を弾いて http(s) のみに限定する
-  let protocol: string;
-  try {
-    protocol = new URL(uri).protocol;
-  } catch {
-    return;
-  }
-  if (protocol !== 'http:' && protocol !== 'https:') {
-    return;
-  }
-  window.open(uri, '_blank', 'noopener,noreferrer');
-}
 
 /**
  * TerminalOutコンポーネントのProps
@@ -291,7 +274,7 @@ const TerminalOut: React.FC<TerminalOutProps> = ({
       // OSC 8 ハイパーリンクを確認ダイアログ無しで新規タブに開く（xterm 既定ハンドラは毎回 confirm を出す）
       linkHandler: {
         activate: (_event, uri) => {
-          openTerminalLink(uri);
+          openExternalUrl(uri);
         },
       },
     });

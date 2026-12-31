@@ -17,6 +17,16 @@ const REPO_LAST_ACCESS_FILE = 'repo-last-access.json';
 const INVALID_REPOSITORY_NAME_MESSAGE =
   'リポジトリ名に使えない文字が含まれています（"/" や ".." は使えません）';
 
+const INVALID_CLONE_URL_MESSAGE =
+  'クローンできる URL は https:// ・ ssh:// ・ git@ホスト:パス の形だけです';
+
+// https://… / ssh://… / git@host:path
+const CLONE_URL_PATTERN = /^(?:https:\/\/|ssh:\/\/|git@)[^\s-]\S*$/;
+
+function isValidCloneUrl(url: unknown): url is string {
+  return typeof url === 'string' && CLONE_URL_PATTERN.test(url);
+}
+
 /**
  * リポジトリ名がそのまま 1 つのフォルダ名になるか（reposDir の外や階層を指さないか）
  */
@@ -387,6 +397,13 @@ export function registerRepositoryHandlers(ctx: HandlerContext): void {
       });
       return;
     }
+    if (!isValidCloneUrl(url)) {
+      socket.emit('repo-cloned', {
+        success: false,
+        message: INVALID_CLONE_URL_MESSAGE,
+      });
+      return;
+    }
     const repoPath = path.join(reposDir, name);
 
     try {
@@ -408,7 +425,7 @@ export function registerRepositoryHandlers(ctx: HandlerContext): void {
       repositories.push(newRepo);
       emitReposList(socket, repositories, persistenceService);
 
-      const gitProcess = spawn('git', ['clone', url, repoPath], {
+      const gitProcess = spawn('git', ['clone', '--', url, repoPath], {
         env: cleanChildEnv(),
       });
 
