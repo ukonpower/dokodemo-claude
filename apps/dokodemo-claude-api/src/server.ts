@@ -978,6 +978,15 @@ function handleActionError(res: express.Response, error: unknown): void {
   res.status(500).json({ success: false, message: String(error) });
 }
 
+// 全リポジトリの AI セッション（タブ）の一覧を取得
+app.get('/api/ai-sessions', async (_req, res) => {
+  try {
+    res.json(await mcpActions.listAiSessions(actionDeps));
+  } catch (error) {
+    handleActionError(res, error);
+  }
+});
+
 // ワークツリー一覧を取得（:rid は親 or worktree。getMainRepoPath で親へ正規化）
 app.get('/api/worktrees/:rid', async (req, res) => {
   try {

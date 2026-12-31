@@ -380,9 +380,16 @@ export class ProcessManager extends EventEmitter {
   getDisplayAiStatus(repositoryPath: string): RepoDisplayAiStatus {
     const primary = this.aiSessionManager.getPrimaryInstance(repositoryPath);
     if (!primary) return 'ready';
-    if (this.isAiWaiting(primary.instanceId)) return 'waiting';
+    return this.getInstanceDisplayAiStatus(primary.instanceId);
+  }
 
-    const status = this.getAiExecutionStatus(primary.instanceId);
+  /**
+   * インスタンス（タブ）1 つの表示用の AI 状態
+   */
+  getInstanceDisplayAiStatus(instanceId: string): RepoDisplayAiStatus {
+    if (this.isAiWaiting(instanceId)) return 'waiting';
+
+    const status = this.getAiExecutionStatus(instanceId);
     if (status === 'running') return 'running';
     if (status === 'completed') return 'done';
     return 'ready';
