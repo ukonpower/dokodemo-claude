@@ -8,6 +8,10 @@ import * as path from 'path';
 import { Result, Ok, Err } from '../utils/result.js';
 import { PersistenceError } from '../utils/errors.js';
 
+// 保存先には通知の秘密鍵やプロンプトの履歴が入るため、本人だけが読めるようにする
+const DIR_MODE = 0o700;
+const FILE_MODE = 0o600;
+
 export class PersistenceService {
   // ファイル単位の書き込みチェーン。同一ファイルへの save が並行したとき、
   // 直前の save 完了を待ってから次が走るようにして lost update を防ぐ。
@@ -44,11 +48,24 @@ export class PersistenceService {
   }
 
   /**
-   * processesディレクトリが存在することを確認
+   * processesディレクトリを用意し、既存のファイルも含めて本人だけが読める権限に揃える
    */
   async ensureDir(): Promise<Result<void, PersistenceError>> {
     try {
-      await fs.mkdir(this.processesDir, { recursive: true });
+      await fs.mkdir(this.processesDir, { recursive: true, mode: DIR_MODE });
+      await fs.chmod(this.processesDir, DIR_MODE);
+      const entries = await fs.readdir(this.processesDir, {
+        withFileTypes: true,
+      });
+      for (const entry of entries) {
+        if (!entry.isFile()) continue;
+        await fs
+          .chmod(this.getFilePath(entry.name), FILE_MODE)
+          .catch((e) => {
+            // 並行する save の tmp ファイルは、一覧の取得後に消えることがある
+            if (!this.isFileNotFoundError(e)) throw e;
+          });
+      }
       return Ok(undefined);
     } catch (e) {
       return Err(PersistenceError.writeFailed(this.processesDir, e));
@@ -103,10 +120,13 @@ export class PersistenceService {
       const tmpPath = `${filePath}.tmp.${process.pid}.${++this
         .tmpCounter}`;
       try {
-        await fs.mkdir(this.processesDir, { recursive: true });
+        await fs.mkdir(this.processesDir, { recursive: true, mode: DIR_MODE });
 
         const json = JSON.stringify(data, null, 2);
-        await fs.writeFile(tmpPath, json, 'utf-8');
+        await fs.writeFile(tmpPath, json, {
+          encoding: 'utf-8',
+          mode: FILE_MODE,
+        });
         await fs.rename(tmpPath, filePath);
 
         return Ok(undefined);
