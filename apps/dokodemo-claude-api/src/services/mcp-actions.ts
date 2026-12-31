@@ -136,6 +136,72 @@ export async function listWorktrees(
   };
 }
 
+// ---------------------------------------------------------------------------
+// ai session
+// ---------------------------------------------------------------------------
+
+/** リポジトリ配下のパス → ブランチ名。git が読めなければ空（一覧そのものは返す） */
+async function readBranchesByPath(
+  parentRepoPath: string
+): Promise<Map<string, string>> {
+  const branches = new Map<string, string>();
+  try {
+    for (const worktree of await getWorktrees(parentRepoPath)) {
+      branches.set(worktree.path, worktree.branch);
+    }
+  } catch (error) {
+    console.error(`ブランチの読み取りに失敗: ${parentRepoPath}`, error);
+  }
+  return branches;
+}
+
+/**
+ * 全リポジトリ・全ワークツリーの AI セッション（タブ）の一覧。
+ * プライマリだけでなくサブのタブも 1 件ずつ返す。
+ */
+export async function listAiSessions(deps: ActionDeps): Promise<object> {
+  const { processManager } = deps;
+  const { aiSessionManager } = processManager;
+  const instances = aiSessionManager.getAllInstances();
+
+  const parentPaths = new Set(
+    instances.map((instance) => getMainRepoPath(instance.repositoryPath))
+  );
+  const branchesByParent = new Map<string, Map<string, string>>();
+  await Promise.all(
+    Array.from(parentPaths, async (parentPath) => {
+      branchesByParent.set(parentPath, await readBranchesByPath(parentPath));
+    })
+  );
+
+  return {
+    success: true,
+    sessions: instances.map((instance) => {
+      const { instanceId, repositoryPath } = instance;
+      const parentRepoPath = getMainRepoPath(repositoryPath);
+      const session = aiSessionManager.getSession(instanceId);
+      return {
+        instanceId,
+        displayName: instance.displayName ?? '',
+        provider: instance.provider,
+        isPrimary: instance.isPrimary,
+        createdAt: instance.createdAt,
+        repositoryName: basename(parentRepoPath),
+        parentRepoPath,
+        path: repositoryPath,
+        isMain: repositoryPath === parentRepoPath,
+        branch: branchesByParent.get(parentRepoPath)?.get(repositoryPath) ?? '',
+        rid: repositoryIdManager.tryGetId(repositoryPath),
+        alive: session?.isActive ?? false,
+        pid: session?.pid ?? null,
+        displayAiStatus: processManager.getInstanceDisplayAiStatus(instanceId),
+        activitySummary: aiActivitySummaryService.getSummary(instanceId) ?? '',
+        memo: processManager.worktreeMemoManager.get(repositoryPath) ?? '',
+      };
+    }),
+  };
+}
+
 export interface CreateWorktreeInput {
   branchName: string;
   baseBranch?: string;
