@@ -1,7 +1,7 @@
 import { spawn, ChildProcess } from 'child_process';
 import * as net from 'net';
 import type { CodeServer } from './types';
-import { cleanChildEnv } from './utils/clean-env.js';
+import { cleanChildEnv, getListenHost } from './utils/clean-env.js';
 
 // 単一のcode-serverインスタンス
 let codeServerInstance: CodeServer | null = null;
@@ -14,7 +14,7 @@ const CODE_SERVER_PORT_MAX = 8510; // 最大ポート番号
 /**
  * 指定されたポートが使用可能かチェックする
  */
-function isPortAvailable(port: number): Promise<boolean> {
+function isPortAvailable(port: number, host: string): Promise<boolean> {
   return new Promise((resolve) => {
     const server = net.createServer();
 
@@ -27,11 +27,10 @@ function isPortAvailable(port: number): Promise<boolean> {
     });
 
     server.once('listening', () => {
-      server.close();
-      resolve(true); // ポートは使用可能
+      server.close(() => resolve(true)); // ポートは使用可能
     });
 
-    server.listen(port, '0.0.0.0');
+    server.listen(port, host);
   });
 }
 
@@ -40,10 +39,17 @@ function isPortAvailable(port: number): Promise<boolean> {
  */
 async function findAvailablePort(
   startPort: number,
-  maxPort: number
+  maxPort: number,
+  host: string
 ): Promise<number> {
   for (let port = startPort; port <= maxPort; port++) {
-    if (await isPortAvailable(port)) {
+    // macOS では 0.0.0.0 と 127.0.0.1 が同じポートで同時に待ち受けできてしまうため、
+    // 別のインスタンスのポートと重ならないよう全アドレスでも確かめる
+    if (
+      (await isPortAvailable(port, host)) &&
+      (await isPortAvailable(port, '0.0.0.0')) &&
+      (await isPortAvailable(port, '127.0.0.1'))
+    ) {
       return port;
     }
   }
@@ -63,10 +69,14 @@ export async function startCodeServer(): Promise<CodeServer> {
   }
 
   try {
+    // 待ち受ける範囲は本体（DC_HOST）に合わせる
+    const host = getListenHost();
+
     // 8500から順に使用可能なポートを探す
     const availablePort = await findAvailablePort(
       CODE_SERVER_PORT_START,
-      CODE_SERVER_PORT_MAX
+      CODE_SERVER_PORT_MAX,
+      host
     );
 
     const useHttps = process.env.DC_USE_HTTPS !== 'false';
@@ -83,17 +93,17 @@ export async function startCodeServer(): Promise<CodeServer> {
     };
 
     // code-serverプロセスを起動
-    // --auth none: 認証なし(ローカル環境のみ)
+    // --auth password: パスワード認証（~/.config/code-server/config.yaml の password）。
+    //   ターミナルを含むため、設定ファイル側が none でも認証なしでは起動しない
     // --disable-telemetry: テレメトリ無効化
-    // --bind-addr 0.0.0.0: 外部からのアクセスを許可
     // 起動時にはフォルダを指定せず、空の状態で起動
 
     const codeServerArgs = [
       '--auth',
-      'none',
+      'password',
       '--disable-telemetry',
       '--bind-addr',
-      `0.0.0.0:${availablePort}`,
+      `${host}:${availablePort}`,
     ];
     if (useHttps) {
       const certPath = process.env.DC_HTTPS_CERT_PATH;

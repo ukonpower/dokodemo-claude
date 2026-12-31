@@ -275,6 +275,10 @@ export function registerDiffHandlers(ctx: HandlerContext): void {
     const { rid } = data;
 
     const repoPath = repositoryIdManager.getPath(rid);
+    if (!repoPath) {
+      socket.emit('git-diff-error', { rid, message: 'リポジトリが見つかりません' });
+      return;
+    }
 
     try {
       const summary = await getGitDiffSummary(repoPath);
@@ -291,6 +295,10 @@ export function registerDiffHandlers(ctx: HandlerContext): void {
     const { rid, filename } = data;
 
     const repoPath = repositoryIdManager.getPath(rid);
+    if (!repoPath) {
+      socket.emit('git-diff-error', { rid, message: 'リポジトリが見つかりません' });
+      return;
+    }
 
     try {
       const detail = await getGitDiffDetail(repoPath, filename);

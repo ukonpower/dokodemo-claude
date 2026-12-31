@@ -3,7 +3,7 @@ import { repositoryIdManager } from '../services/repository-id-manager.js';
 /**
  * クライアントからの送信データからリポジトリパスを解決する
  * ridが指定されていればIDからパスを解決し、
- * なければrepositoryPathをそのまま返す
+ * なければrepositoryPathを使う。どちらも管理フォルダの外を指すものは解決しない
  *
  * @param data クライアントからのイベントデータ
  * @returns 解決されたリポジトリパス、解決できなければundefined
@@ -17,6 +17,8 @@ export function resolveRepositoryPath(data: {
     return repositoryIdManager.getPath(data.rid);
   }
 
-  // repositoryPathが指定されていればそれを返す
-  return data.repositoryPath;
+  if (data.repositoryPath) {
+    return repositoryIdManager.normalizeManagedPath(data.repositoryPath);
+  }
+  return undefined;
 }

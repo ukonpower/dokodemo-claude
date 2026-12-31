@@ -4,40 +4,13 @@
  * 新しい worktree 作成時にこの設定をデフォルト適用する想定。
  */
 
-import path from 'path';
-import type { WorktreeSyncEntry, WorktreeSyncMode } from '../types/index.js';
+import type { WorktreeSyncEntry } from '../types/index.js';
 import { PersistenceService } from '../services/persistence-service.js';
 import { Result, Ok, Err } from '../utils/result.js';
 import { WorktreeSyncError } from '../utils/errors.js';
+import { sanitizeSyncEntries } from '../utils/worktree-sync.js';
 
 const FILE = 'worktree-sync-configs.json';
-
-const VALID_MODES: WorktreeSyncMode[] = ['copy', 'link'];
-
-function sanitizeRelativePath(rawPath: string): string | null {
-  const trimmed = rawPath.trim();
-  if (!trimmed) return null;
-  // 絶対パス・親ディレクトリ参照は弾く
-  if (path.isAbsolute(trimmed)) return null;
-  const normalized = path.posix.normalize(trimmed.replace(/\\/g, '/'));
-  if (normalized.startsWith('..') || normalized.includes('/../')) return null;
-  if (normalized === '.' || normalized === '') return null;
-  return normalized.replace(/^\.\//, '').replace(/\/+$/, '');
-}
-
-function sanitizeEntries(entries: WorktreeSyncEntry[]): WorktreeSyncEntry[] {
-  const seen = new Set<string>();
-  const result: WorktreeSyncEntry[] = [];
-  for (const entry of entries) {
-    const safePath = sanitizeRelativePath(entry.path);
-    if (!safePath) continue;
-    if (!VALID_MODES.includes(entry.mode)) continue;
-    if (seen.has(safePath)) continue;
-    seen.add(safePath);
-    result.push({ path: safePath, mode: entry.mode });
-  }
-  return result;
-}
 
 export class WorktreeSyncManager {
   // key: parentRepoPath (絶対パス), value: エントリ配列
@@ -58,7 +31,7 @@ export class WorktreeSyncManager {
     this.configs.clear();
     for (const [repoPath, entries] of Object.entries(result.value)) {
       if (!Array.isArray(entries)) continue;
-      this.configs.set(repoPath, sanitizeEntries(entries));
+      this.configs.set(repoPath, sanitizeSyncEntries(entries));
     }
   }
 
@@ -73,7 +46,7 @@ export class WorktreeSyncManager {
     if (!parentRepoPath) {
       return Err(WorktreeSyncError.invalidInput('parentRepoPath is empty'));
     }
-    const sanitized = sanitizeEntries(entries);
+    const sanitized = sanitizeSyncEntries(entries);
     this.configs.set(parentRepoPath, sanitized);
 
     const persistResult = await this.persist();

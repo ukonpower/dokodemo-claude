@@ -124,11 +124,18 @@ function getLanguageFromPath(filePath: string): string {
 
 /**
  * パストラバーサル防止チェック
- * resolvedPath がリポジトリルート配下にあることを確認
+ * リポジトリルート配下にあり、シンボリックリンクの先も管理フォルダの中であることを確認
  */
-export function isPathSafe(repoRoot: string, targetPath: string): boolean {
+export async function isPathSafe(
+  repoRoot: string,
+  targetPath: string
+): Promise<boolean> {
+  if (typeof targetPath !== 'string') return false;
   const resolved = path.resolve(repoRoot, targetPath);
-  return resolved.startsWith(repoRoot + path.sep) || resolved === repoRoot;
+  if (resolved !== repoRoot && !resolved.startsWith(repoRoot + path.sep)) {
+    return false;
+  }
+  return repositoryIdManager.isRealPathManaged(resolved);
 }
 
 /**
@@ -270,7 +277,7 @@ export function registerFileViewerHandlers(ctx: HandlerContext): void {
     const repoPath = repositoryIdManager.getPath(rid);
 
     // パストラバーサル防止
-    if (dirPath && !isPathSafe(repoPath, dirPath)) {
+    if (!repoPath || !(await isPathSafe(repoPath, dirPath || ''))) {
       socket.emit('file-viewer-error', {
         rid,
         message: '無効なパスです',
@@ -298,6 +305,7 @@ export function registerFileViewerHandlers(ctx: HandlerContext): void {
   socket.on('start-file-watch', (data) => {
     const { rid } = data;
     const repoPath = repositoryIdManager.getPath(rid);
+    if (!repoPath) return;
     startWatching(rid, repoPath, ctx.io);
   });
 
@@ -314,7 +322,7 @@ export function registerFileViewerHandlers(ctx: HandlerContext): void {
     const repoPath = repositoryIdManager.getPath(rid);
 
     // パストラバーサル防止
-    if (!filePath || !isPathSafe(repoPath, filePath)) {
+    if (!repoPath || !filePath || !(await isPathSafe(repoPath, filePath))) {
       socket.emit('file-viewer-error', {
         rid,
         message: '無効なファイルパスです',

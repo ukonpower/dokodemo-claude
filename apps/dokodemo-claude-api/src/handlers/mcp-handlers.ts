@@ -12,6 +12,8 @@ import {
 import type { AiProvider, FileSource, WorktreeSyncEntry } from '../types/index.js';
 import * as actions from '../services/mcp-actions.js';
 import { ActionError } from '../services/mcp-actions.js';
+import { accessGuard, createMcpAccessPolicy } from '../utils/access-guard.js';
+import { getMcpPort } from '../utils/clean-env.js';
 
 const SERVER_NAME = 'dokodemo-claude';
 const SERVER_VERSION = '2.0.0';
@@ -468,7 +470,11 @@ function localhostOnly(req: Request, res: Response, next: NextFunction): void {
  * ステートレス運用: リクエストごとに Server + transport を生成・破棄する。
  */
 export function registerMcpRoutes(app: Express, deps: actions.ActionDeps): void {
-  app.post('/mcp', localhostOnly, async (req: Request, res: Response) => {
+  // DNS リバインディングでは接続元が自分のブラウザになり localhostOnly を通るため、
+  // Host と Origin も検査する
+  const guard = accessGuard(createMcpAccessPolicy(getMcpPort()));
+
+  app.post('/mcp', localhostOnly, guard, async (req: Request, res: Response) => {
     const server = new Server(
       { name: SERVER_NAME, version: SERVER_VERSION },
       { capabilities: { tools: {} } }
@@ -502,10 +508,10 @@ export function registerMcpRoutes(app: Express, deps: actions.ActionDeps): void 
   });
 
   // ステートレス運用では GET(SSE)/DELETE は使わない
-  app.get('/mcp', localhostOnly, (_req: Request, res: Response) => {
+  app.get('/mcp', localhostOnly, guard, (_req: Request, res: Response) => {
     res.status(405).end();
   });
-  app.delete('/mcp', localhostOnly, (_req: Request, res: Response) => {
+  app.delete('/mcp', localhostOnly, guard, (_req: Request, res: Response) => {
     res.status(405).end();
   });
 }

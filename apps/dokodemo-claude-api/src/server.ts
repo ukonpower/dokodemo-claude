@@ -52,7 +52,13 @@ import { registerTerminalRoutes } from './handlers/terminal-handlers.js';
 import { registerMcpRoutes } from './handlers/mcp-handlers.js';
 import * as mcpActions from './services/mcp-actions.js';
 import { ActionError } from './services/mcp-actions.js';
-import { getMcpPort } from './utils/clean-env.js';
+import { getListenHost, getMcpPort } from './utils/clean-env.js';
+import {
+  accessGuard,
+  createAccessPolicy,
+  getAccessRejection,
+  logAccessRejection,
+} from './utils/access-guard.js';
 import { stripAnsi } from './utils/strip-ansi.js';
 import {
   buildHookNotification,
@@ -96,15 +102,22 @@ let server: HttpServer | HttpsServer = createServer(app);
 let isHttps = false;
 let rootCaFilePath: string | null = null;
 
-// CORS設定: 全オリジン許可（リクエスト元をそのまま反映）
-const CORS_ORIGIN = true;
+// 接続を許可する Origin / Host（localhost + DC_CORS_ORIGIN）
+const accessPolicy = createAccessPolicy();
+const allowedOrigins = [...accessPolicy.origins];
 
 // Socket.IOサーバーの設定（サーバーは後からattach）
 const io = new Server<ClientToServerEvents, ServerToClientEvents>({
   cors: {
-    origin: CORS_ORIGIN,
+    origin: allowedOrigins,
     methods: ['GET', 'POST'],
     credentials: true,
+  },
+  // cors の設定は WebSocket での接続を止めないため、ハンドシェイクごとに検査する
+  allowRequest: (req, callback) => {
+    const reason = getAccessRejection(req, accessPolicy);
+    if (reason !== null) logAccessRejection(reason, accessPolicy);
+    callback(null, reason === null);
   },
   pingTimeout: 60000,
   pingInterval: 25000,
@@ -250,16 +263,18 @@ webPushService.initialize().catch((err) => {
 });
 
 // Expressの設定
+// 接続元の検査は、すべてのルートより前に置く
+app.use(accessGuard(accessPolicy));
 app.use(
   cors({
-    origin: CORS_ORIGIN,
+    origin: allowedOrigins,
     credentials: true,
   })
 );
 app.use(express.json());
 
 // ファイルアップロードREST APIルートを登録
-registerFileRoutes(app, io);
+registerFileRoutes(app, io, allowedOrigins);
 
 // 証明書配信エンドポイント（端末で証明書インストール用）
 // ルートCA証明書を配信（端末の信頼ストアに登録することで全サイト信頼可能）
@@ -297,7 +312,7 @@ const MEDIA_CONTENT_TYPES: Record<string, string> = {
 };
 
 // ファイルビュワー: メディアファイル配信REST APIエンドポイント
-app.get('/api/repos/:rid/raw/:filePath(*)', (req, res) => {
+app.get('/api/repos/:rid/raw/:filePath(*)', async (req, res) => {
   const { rid, filePath } = req.params;
 
   if (!filePath) {
@@ -312,7 +327,7 @@ app.get('/api/repos/:rid/raw/:filePath(*)', (req, res) => {
   }
 
   // パストラバーサル防止
-  if (!isPathSafe(repoPath, filePath)) {
+  if (!(await isPathSafe(repoPath, filePath))) {
     res.status(403).json({ error: '無効なパスです' });
     return;
   }
@@ -499,11 +514,7 @@ async function resolveHookSource(
     }
   }
 
-  if (
-    repositoryPath &&
-    !repositoryPath.startsWith(REPOS_DIR) &&
-    !repositoryPath.startsWith(WORKTREES_DIR)
-  ) {
+  if (repositoryPath && !repositoryIdManager.tryGetId(repositoryPath)) {
     repositoryPath = null;
   }
 
@@ -769,6 +780,21 @@ app.get('/api/hook-stats', (req, res) => {
 // ============================================
 // プロンプトキュー REST API エンドポイント
 // ============================================
+
+// repositoryPath は body / query の生のパスで来るため、管理フォルダの外を指すものをここで拒む
+// （未指定は各ルートが 400 で返す）
+app.use('/api/queue', (req, res, next) => {
+  for (const source of [req.body, req.query]) {
+    if (!source?.repositoryPath) continue;
+    const repositoryPath = repositoryIdManager.normalizeManagedPath(source.repositoryPath);
+    if (!repositoryPath) {
+      res.status(404).json({ success: false, message: 'リポジトリが見つかりません' });
+      return;
+    }
+    source.repositoryPath = repositoryPath;
+  }
+  next();
+});
 
 // キューに単一アイテム追加
 app.post('/api/queue/add', async (req, res) => {
@@ -1375,7 +1401,7 @@ const IS_PROD = process.env.DC_MODE === 'prod';
 const PORT = IS_PROD
   ? parseInt(process.env.DC_PROD_PORT || '8000', 10)
   : parseInt(process.env.DC_API_PORT || '8001', 10);
-const HOST = process.env.DC_HOST || '0.0.0.0';
+const HOST = getListenHost();
 
 async function startServer(): Promise<void> {
   await ensureReposDir();

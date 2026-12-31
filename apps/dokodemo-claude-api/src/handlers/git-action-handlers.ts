@@ -70,6 +70,7 @@ export function registerGitActionHandlers(ctx: HandlerContext): void {
   socket.on('git-remotes', async (data) => {
     const { rid } = data;
     const repoPath = repositoryIdManager.getPath(rid);
+    if (!repoPath) return;
     const remotes = await getRemotes(repoPath);
     socket.emit('git-remotes-result', { rid, remotes });
   });
@@ -78,6 +79,7 @@ export function registerGitActionHandlers(ctx: HandlerContext): void {
   socket.on('git-pull', async (data) => {
     const { rid } = data;
     const repoPath = repositoryIdManager.getPath(rid);
+    if (!repoPath) return;
     try {
       await runGitCommand(repoPath, ['pull']);
       socket.emit('git-action-result', {
@@ -102,6 +104,7 @@ export function registerGitActionHandlers(ctx: HandlerContext): void {
   socket.on('git-push', async (data) => {
     const { rid, remote, force, setUpstream } = data;
     const repoPath = repositoryIdManager.getPath(rid);
+    if (!repoPath) return;
     try {
       // remote は必ず実在する登録済み remote に限定する（オプションインジェクション防止）
       let target: string | null = null;
@@ -143,6 +146,7 @@ export function registerGitActionHandlers(ctx: HandlerContext): void {
   socket.on('git-fetch', async (data) => {
     const { rid, prune } = data;
     const repoPath = repositoryIdManager.getPath(rid);
+    if (!repoPath) return;
     try {
       const args = ['fetch', '--all'];
       if (prune) args.push('--prune');

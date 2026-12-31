@@ -16,6 +16,9 @@ interface FileMetadata {
 
 const UPLOADS_ROOT_DIR = 'uploads';
 
+// tus が受信途中のファイルを置く場所（uploads/_tus）
+const TUS_STORE_DIR = '_tus';
+
 // 一覧用サムネイルのキャッシュ置き場（uploads/<rid>/.thumbs/<filename>/）。
 // 先頭 `.` のファイル名は sanitizeFilename で除去されるためアップロードと衝突しない
 const THUMBNAILS_DIR = '.thumbs';
@@ -36,10 +39,29 @@ class FileManager {
   }
 
   getTusStorePath(): string {
-    return path.join(this.getUploadsRootPath(), '_tus');
+    return path.join(this.getUploadsRootPath(), TUS_STORE_DIR);
+  }
+
+  /**
+   * rid から決まる保存先が uploads の中に収まるか。
+   * rid はクライアントから来るため、"../" や tus の作業場所を指すものを弾く
+   */
+  isValidRid(rid: unknown): rid is string {
+    if (typeof rid !== 'string' || rid === '' || rid.includes('\0')) {
+      return false;
+    }
+    const rel = path.relative(
+      this.getUploadsRootPath(),
+      path.join(this.getUploadsRootPath(), rid)
+    );
+    const firstSegment = rel.split(path.sep)[0];
+    return !['', '..', TUS_STORE_DIR].includes(firstSegment);
   }
 
   getRepositoryUploadsPath(rid: string): string {
+    if (!this.isValidRid(rid)) {
+      throw new Error(`rid が正しくありません: ${JSON.stringify(rid)}`);
+    }
     return path.join(this.getUploadsRootPath(), rid);
   }
 
@@ -213,10 +235,10 @@ class FileManager {
       description?: string;
     }
   ): Promise<{ success: boolean; message: string; file?: UploadedFileInfo }> {
-    if (!rid) {
+    if (!this.isValidRid(rid)) {
       return {
         success: false,
-        message: 'リポジトリIDが指定されていません',
+        message: 'リポジトリIDが正しくありません',
       };
     }
 
@@ -276,7 +298,7 @@ class FileManager {
   }
 
   async getFiles(rid: string): Promise<UploadedFileInfo[]> {
-    if (!rid) {
+    if (!this.isValidRid(rid)) {
       return [];
     }
 
@@ -336,10 +358,10 @@ class FileManager {
     rid: string,
     filename: string
   ): Promise<{ success: boolean; message: string }> {
-    if (!rid) {
+    if (!this.isValidRid(rid)) {
       return {
         success: false,
-        message: 'リポジトリIDが指定されていません',
+        message: 'リポジトリIDが正しくありません',
       };
     }
 
@@ -387,10 +409,10 @@ class FileManager {
     deletedCount: number;
     freedBytes: number;
   }> {
-    if (!rid) {
+    if (!this.isValidRid(rid)) {
       return {
         success: false,
-        message: 'リポジトリIDが指定されていません',
+        message: 'リポジトリIDが正しくありません',
         deletedCount: 0,
         freedBytes: 0,
       };
@@ -445,7 +467,7 @@ class FileManager {
    * リポジトリのアップロードディレクトリごと削除する（リポジトリ削除時の後始末用）
    */
   async removeRepositoryUploads(rid: string): Promise<void> {
-    if (!rid) return;
+    if (!this.isValidRid(rid)) return;
     await fs
       .rm(this.getRepositoryUploadsPath(rid), { recursive: true, force: true })
       .catch((error) => {
@@ -454,7 +476,7 @@ class FileManager {
   }
 
   getFilePath(rid: string, filename: string): string | null {
-    if (!rid) {
+    if (!this.isValidRid(rid)) {
       return null;
     }
 

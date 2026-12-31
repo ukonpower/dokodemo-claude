@@ -7,8 +7,43 @@ import path from 'path';
 import { promises as fs } from 'fs';
 import type {
   WorktreeSyncEntry,
+  WorktreeSyncMode,
   WorktreeSyncResult,
 } from '../types/index.js';
+
+const VALID_MODES: WorktreeSyncMode[] = ['copy', 'link'];
+
+function sanitizeRelativePath(rawPath: string): string | null {
+  if (typeof rawPath !== 'string') return null;
+  const trimmed = rawPath.trim();
+  if (!trimmed) return null;
+  // 絶対パス・親ディレクトリ参照は弾く
+  if (path.isAbsolute(trimmed)) return null;
+  const normalized = path.posix.normalize(trimmed.replace(/\\/g, '/'));
+  if (normalized.startsWith('..') || normalized.includes('/../')) return null;
+  if (normalized === '.' || normalized === './' || normalized === '') return null;
+  return normalized.replace(/^\.\//, '').replace(/\/+$/, '');
+}
+
+/**
+ * リポジトリの外を指すパスや不正なモードのエントリを取り除く
+ */
+export function sanitizeSyncEntries(
+  entries: WorktreeSyncEntry[]
+): WorktreeSyncEntry[] {
+  if (!Array.isArray(entries)) return [];
+  const seen = new Set<string>();
+  const result: WorktreeSyncEntry[] = [];
+  for (const entry of entries) {
+    const safePath = sanitizeRelativePath(entry?.path);
+    if (!safePath) continue;
+    if (!VALID_MODES.includes(entry.mode)) continue;
+    if (seen.has(safePath)) continue;
+    seen.add(safePath);
+    result.push({ path: safePath, mode: entry.mode });
+  }
+  return result;
+}
 
 async function copyRecursive(src: string, dest: string): Promise<void> {
   const stat = await fs.lstat(src);
@@ -85,7 +120,8 @@ export async function applySyncEntries(
   entries: WorktreeSyncEntry[]
 ): Promise<WorktreeSyncResult[]> {
   const results: WorktreeSyncResult[] = [];
-  for (const entry of entries) {
+  // entries は保存済みの設定のほか、作成リクエストからも直接来る
+  for (const entry of sanitizeSyncEntries(entries)) {
     results.push(await applyEntry(parentRepoPath, worktreePath, entry));
   }
   return results;

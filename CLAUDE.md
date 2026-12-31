@@ -57,8 +57,10 @@ dokodemo-workspace/
 - `server.ts` — Express + Socket.IO のエントリ。`/api`, `/hook`, `/socket.io` を束ねる
 - `code-server.ts` — code-server 連携
 - `utils/clean-env.ts` — env まわりの司令塔。`getApiListenPort()` / `getDokodemoApiBaseUrl()` / `getDokodemoMcpUrl()` / `cleanChildEnv()`（子プロセスへ `DC_*` を引き継がない）
+- `utils/access-guard.ts` — 接続元（Origin / Host）の検査。REST・Socket.IO・tus・MCP の入口で使う
 - `managers/` — `terminal-manager` (node-pty), `ai-session-manager` (Claude CLI セッション)
 - `handlers/` — REST/Socket イベント実装（`repository-handlers`, `diff-handlers`, `misc-handlers` 等）
+- `services/repository-id-manager.ts` — rid とパスの変換。クライアントから来た rid / パスは `getPath` / `normalizeManagedPath` を通す（管理フォルダの外なら `undefined`）
 - `services/` — `plugin-manager-service`, `claude-hooks-service`
 
 **frontend (`apps/dokodemo-claude-web/src/`)** — feature-sliced 構成。import は `@/`（src 基準）エイリアスで書く（相対 `../` 禁止）。barrel index.ts は作らない。

@@ -12,6 +12,7 @@ export function registerArtifactHandlers(ctx: HandlerContext): void {
   socket.on('get-artifacts', async (data) => {
     const { rid } = data;
     const repoPath = repositoryIdManager.getPath(rid);
+    if (!repoPath) return;
     try {
       const artifacts = await listArtifacts(repoPath);
       socket.emit('artifacts-list', { rid, artifacts });

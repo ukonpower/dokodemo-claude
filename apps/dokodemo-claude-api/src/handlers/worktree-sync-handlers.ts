@@ -9,15 +9,10 @@ import type { HandlerContext } from './types.js';
 import { resolveRepositoryPath } from '../utils/resolve-repository-path.js';
 import { repositoryIdManager } from '../services/repository-id-manager.js';
 import { getMainRepoPath } from '../utils/git-utils.js';
+import { isPathSafe } from './file-viewer-handlers.js';
 
 // 候補列挙時に除外するエントリ（.git は同期させない）
 const SYNC_CANDIDATE_EXCLUDED = new Set(['.git']);
-
-// 親リポジトリルート配下に収まっているかを確認
-function isInsideRoot(root: string, target: string): boolean {
-  const resolved = path.resolve(root, target);
-  return resolved === root || resolved.startsWith(root + path.sep);
-}
 
 export function registerWorktreeSyncHandlers(ctx: HandlerContext): void {
   const { socket, processManager } = ctx;
@@ -94,7 +89,7 @@ export function registerWorktreeSyncHandlers(ctx: HandlerContext): void {
     const rawDirPath = (data.dirPath ?? '').replace(/^\/+/, '').replace(/\/+$/, '');
 
     // パストラバーサル防止
-    if (rawDirPath.includes('..') || !isInsideRoot(parentRepoPath, rawDirPath)) {
+    if (rawDirPath.includes('..') || !(await isPathSafe(parentRepoPath, rawDirPath))) {
       socket.emit('worktree-sync-candidates', {
         prid,
         parentRepoPath,
